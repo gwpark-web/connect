@@ -806,29 +806,6 @@
 
 </div>
 
-<!-- ── 영상 검토 모달 ── -->
-<div class="ncr-overlay" id="chReviewModal">
-  <div class="ncr-sheet" style="max-width:480px" data-stop="1">
-    <div class="ncr-header">
-      <div>
-        <span class="ncr-title" id="chRvModalName"></span>
-        <div class="ch-rv-modal-meta" id="chRvModalMeta" style="font-size:12px;color:var(--gray-light);margin-top:2px"></div>
-      </div>
-      <button class="ncr-close" data-fn="closeReviewModal">✕</button>
-    </div>
-    <div class="ncr-body">
-      <div class="ch-rv-hist-box" id="chRvHistBox" style="display:none"></div>
-      <div class="ch-rv-revision-box" id="chRvRevisionBox">
-        <textarea class="ch-rv-textarea" id="chRvRevisionText" placeholder="수정 사유를 구체적으로 입력해 주세요..." rows="4"></textarea>
-      </div>
-    </div>
-    <div class="ncr-footer" id="chRvFooterRevision">
-      <button class="ncr-submit ncr-cancel" data-fn="closeReviewModal">취소</button>
-      <button class="ncr-submit" id="chRvFooterSubmit" data-fn="submitRevision" disabled>수정 요청 보내기</button>
-    </div>
-  </div>
-</div>
-
 <!-- ── 채널 선정 확인 모달 ── -->
 <div class="ncr-overlay" id="chSelectModal">
   <div class="ncr-sheet" style="max-width:440px" data-stop="1">
@@ -1146,6 +1123,8 @@
             <th style="width:46px"><button class="vid-sort-btn">댓글 ↕</button></th>
             <th class="col-paid" style="width:52px;text-align:center">유료광고</th>
             <th class="col-adtag" style="width:44px;text-align:center">#광고</th>
+            <th class="col-cta" style="width:52px;text-align:center">시청유도</th>
+            <th class="col-adcopy" style="width:52px;text-align:center">광고문구</th>
             <th class="zeal-col" style="width:40px;text-align:center">짤</th>
             <th class="vid-vis-col">상태</th>
             <th class="vid-del-col"></th>
@@ -1165,6 +1144,8 @@
             <td>6</td><td>0</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1182,6 +1163,8 @@
             <td>1,740</td><td>37</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1199,6 +1182,8 @@
             <td>24</td><td>2</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--private">비공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1216,6 +1201,8 @@
             <td>215</td><td>2</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1233,6 +1220,8 @@
             <td>21</td><td>3</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1471,6 +1460,8 @@
             <th style="width:46px"><button class="vid-sort-btn">댓글 ↕</button></th>
             <th class="col-paid" style="width:52px;text-align:center">유료광고</th>
             <th class="col-adtag" style="width:44px;text-align:center">#광고</th>
+            <th class="col-cta" style="width:52px;text-align:center">시청유도</th>
+            <th class="col-adcopy" style="width:52px;text-align:center">광고문구</th>
             <th class="zeal-col" style="width:40px;text-align:center">짤</th>
             <th class="vid-vis-col">상태</th>
             <th class="vid-del-col"></th>
@@ -1490,6 +1481,8 @@
             <td>12,400</td><td>380</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1507,6 +1500,8 @@
             <td>8,760</td><td>220</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1524,6 +1519,8 @@
             <td>5,320</td><td>148</td>
             <td class="col-paid" style="text-align:center;color:var(--orange)">✓</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--private">비공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1541,6 +1538,8 @@
             <td>3,890</td><td>102</td>
             <td class="col-paid" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -1558,6 +1557,8 @@
             <td>1,940</td><td>68</td>
             <td class="col-paid" style="text-align:center;color:var(--orange)">✓</td>
             <td class="col-adtag" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-cta" style="text-align:center;color:var(--gray-light)">-</td>
+            <td class="col-adcopy" style="text-align:center;color:var(--gray-light)">-</td>
             <td class="zeal-col" style="text-align:center;color:var(--gray-light)">-</td>
             <td style="text-align:center"><span class="vid-vis vid-vis--public">공개</span></td>
             <td class="vid-del-col" style="text-align:center"><button class="vid-del-btn" title="영상 삭제" aria-label="영상 삭제"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button></td>
@@ -2106,6 +2107,8 @@
             <th style="width:46px"><button class="vid-sort-btn">댓글 ↕</button></th>
             <th class="col-paid" style="width:52px;text-align:center">유료광고</th>
             <th class="col-adtag" style="width:44px;text-align:center">#광고</th>
+            <th class="col-cta" style="width:52px;text-align:center">시청유도</th>
+            <th class="col-adcopy" style="width:52px;text-align:center">광고문구</th>
             <th class="zeal-col" style="width:40px;text-align:center">짤</th>
             <th class="vid-vis-col">상태</th>
             <th class="vid-del-col"></th>
@@ -2915,8 +2918,10 @@
       <button class="ncr-close" data-fn="closeVidColsModal">✕</button>
     </div>
     <div class="ncr-body">
-      <label class="vc-opt"><input type="checkbox" id="vcPaid" checked><span><b>유료광고</b><em>유튜브 영상에 붙은 유료 광고 포함 표기</em></span></label>
-      <label class="vc-opt"><input type="checkbox" id="vcAdTag" checked><span><b>#광고</b><em>제목·설명에 #광고·#협찬 같은 해시태그가 있는지</em></span></label>
+      <label class="vc-opt"><input type="checkbox" id="vcPaid" checked><span><b>유료광고 태그</b><em>유튜브 영상에 붙은 유료 광고 포함 표기 ('유료광고' 열)</em></span></label>
+      <label class="vc-opt"><input type="checkbox" id="vcAdTag" checked><span><b>해시태그</b><em>제목·설명에 #광고·#협찬 같은 해시태그가 있는지 ('#광고' 열)</em></span></label>
+      <label class="vc-opt"><input type="checkbox" id="vcCta"><span><b>시청유도</b><em>영상에 시청을 유도하는 표현이 있는지 ('시청유도' 열)</em></span></label>
+      <label class="vc-opt"><input type="checkbox" id="vcAdCopy"><span><b>광고문구</b><em>영상에 광고 문구가 들어갔는지 ('광고문구' 열)</em></span></label>
       <label class="vc-opt" id="vcPremiumRow" style="display:none"><input type="checkbox" id="vcPremium" checked><span><b>프리미엄 지표</b><em>공유·평균 시청·국가·연령대·성별 (표의 지표 열과 프리미엄 지표 탭)</em></span></label>
       <p class="pm-modal-hint">이 캠페인에만 적용됩니다. 광고주 화면에는 [광고주 연동]을 누르면 반영됩니다. 꺼도 값은 그대로 저장되어 있어 다시 켜면 보입니다.</p>
     </div>
@@ -3039,13 +3044,13 @@
   <div class="sc-sheet-scrim" data-fn="closeRevLogPanel"></div>
   <div class="sc-sheet-panel">
     <div class="sc-sheet-head">
-      <h2>수정 요청 · 의견</h2>
+      <h2>수정 요청</h2>
       <button class="adm-modal-x" data-fn="closeRevLogPanel">&#x2715;</button>
     </div>
     <div class="sc-sheet-body">
       <div class="ch-revlog-meta" id="chRevLogMeta"></div>
       <div class="ch-revlog-compose">
-        <textarea id="chRevLogInput" class="ch-revlog-input" rows="3" maxlength="1000" placeholder="이 채널에 대한 의견을 남겨 주세요. (⌘/Ctrl + Enter 로 등록)"></textarea>
+        <textarea id="chRevLogInput" class="ch-revlog-input" rows="3" maxlength="1000" placeholder="수정할 내용을 구체적으로 적어 주세요. (⌘/Ctrl + Enter 로 보내기)"></textarea>
         <button class="btn-new-campaign ch-revlog-post" id="chRevLogPost" data-fn="postRevLogComment">등록</button>
       </div>
       <div class="ch-revlog-list" id="chRevLogList"></div>
@@ -3304,6 +3309,16 @@
         <div class="p5-modal-field">
           <label class="p5-modal-label">목표 업로드 영상수</label>
           <input class="p5-modal-input" type="text" id="creg-goal-vids" placeholder="200" inputmode="numeric">
+        </div>
+
+        <div class="p5-modal-field full">
+          <label class="p5-modal-label">검토 항목 <span class="creg-source-hint" style="display:inline;margin:0 0 0 6px">참여 영상 표에 보일 열 · 등록 뒤 [표시 설정]에서 바꿀 수 있음</span></label>
+          <div class="ce-platform-row" id="creg-review">
+            <label class="ce-plat-item"><input type="checkbox" id="creg-rv-paid" checked> 유료광고 태그</label>
+            <label class="ce-plat-item"><input type="checkbox" id="creg-rv-adtag" checked> 해시태그</label>
+            <label class="ce-plat-item"><input type="checkbox" id="creg-rv-cta"> 시청유도</label>
+            <label class="ce-plat-item"><input type="checkbox" id="creg-rv-adcopy"> 광고문구</label>
+          </div>
         </div>
 
         <div class="p5-modal-field full">

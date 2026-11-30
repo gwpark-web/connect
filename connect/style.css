@@ -2653,6 +2653,7 @@ th .th-sub { font-weight:400; color:var(--gray-light); font-size:10px; }
 .ch-rv-log-btn { position:relative; font-size:11px; padding:4px 10px; border:1px solid var(--border); border-radius: 8px; background:var(--white); color:var(--gray-dark); cursor:pointer; white-space:nowrap; font-family:inherit; }
 .ch-rv-log-btn:hover { background:var(--gray-bg); }
 .ch-rv-log-dot { position:absolute; top:-3px; right:-3px; width:7px; height:7px; border-radius:50%; background:var(--orange); }
+.ch-rv-log-count { display:inline-block; min-width:15px; height:15px; margin-left:5px; padding:0 4px; border-radius:8px; background:var(--orange); color:#fff; font-size:10px; font-weight:700; line-height:15px; text-align:center; vertical-align:1px; box-sizing:border-box; }
 
 /* 수정 요청 로그 패널 */
 .ch-revlog-meta { font-size:12px; color:var(--gray-light); margin-bottom:14px; }
@@ -5137,7 +5138,9 @@ body[data-viewer-role="admin"] span.admin-only { display: inline !important; }
 
 /* ── 유료광고·#광고 열 표시 설정 / #광고 체크 표시 ── */
 .vid-table[data-hide-paid="1"] .col-paid,
-.vid-table[data-hide-adtag="1"] .col-adtag { display: none; }
+.vid-table[data-hide-adtag="1"] .col-adtag,
+.vid-table[data-hide-cta="1"] .col-cta,
+.vid-table[data-hide-adcopy="1"] .col-adcopy { display: none; }
 .vid-chk { display: inline-block; width: 16px; height: 16px; border: 1.5px solid var(--border); border-radius: 4px; vertical-align: middle; font-size: 0; line-height: 13px; text-align: center; box-sizing: border-box; }
 .vid-chk--on { background: #1ea03c; border-color: #1ea03c; }
 .vid-chk--on::after { content: '✓'; font-size: 11px; font-weight: 800; color: #fff; }

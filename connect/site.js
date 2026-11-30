@@ -1357,8 +1357,8 @@ function ruApplyRowsToTable(table, rows, opts) {
         if (!tds[colIdx].querySelector('.ch-plat-icon')) tds[colIdx].innerHTML = key ? platBadge(key) : escHtml(val);
         return;
       }
-      if (field === '유료광고' || field === '#광고') {
-        // 유튜브의 유료광고 표기·제목/설명의 #광고 해시태그 — 있으면 V, 없으면 -, 확인하지 못했으면 ?
+      if (field === '유료광고' || field === '#광고' || field === '시청유도' || field === '광고문구') {
+        // 유튜브의 유료광고 표기·제목/설명의 #광고 해시태그·영상 검수의 시청유도/광고문구 — 있으면 V, 없으면 -, 확인하지 못했으면 ?
         // (저장·내려받기 값은 같은 글자 V / - 라서 내려받아 다시 올려도 모양이 같다)
         const raw = String(val).trim();
         const yes = /^(있음|✅|✓|v|yes|y|true)$/i.test(raw), no = /^(없음|❌|-|no|n|false)$/i.test(raw), unk = /^(확인불가|❓|\?)$/.test(raw);
@@ -1443,7 +1443,8 @@ function ruApplyHidden(table, hidden) {
   });
 }
 
-// ── 표시 설정: 유료광고·#광고 열을 캠페인(화면)마다 보일지 정한다 ──
+// ── 표시 설정: 검토 항목 열(유료광고·#광고·시청유도·광고문구)을 캠페인(화면)마다 보일지 정한다 ──
+// 유료광고·#광고는 설정이 없으면 보이고, 시청유도·광고문구는 설정에서 켠 캠페인에만 보인다(기존 캠페인은 숨김).
 // 설정은 캠페인 정보와 같이 서버에 저장되고, 광고주 화면에는 [광고주 연동] 후 반영된다. 값은 그대로 남아 있어 다시 켜면 보인다.
 window._colsByKey = window._colsByKey || {};
 function vidColsKey(table) {
@@ -1457,6 +1458,8 @@ function vidApplyColumns(table) {
   const c = window._colsByKey[vidColsKey(table)] || {};
   table.dataset.hidePaid = c.paid === false ? '1' : '0';
   table.dataset.hideAdtag = c.adTag === false ? '1' : '0';
+  table.dataset.hideCta = c.cta === true ? '0' : '1';
+  table.dataset.hideAdcopy = c.adCopy === true ? '0' : '1';
   table.dataset.hidePremium = c.premium === false ? '1' : '0';
 }
 function vidApplyAllColumns() {
@@ -1468,6 +1471,8 @@ function openVidColsModal() {
   const c = window._colsByKey[ruCampaignKey()] || {};
   document.getElementById('vcPaid').checked = c.paid !== false;
   document.getElementById('vcAdTag').checked = c.adTag !== false;
+  document.getElementById('vcCta').checked = c.cta === true;
+  document.getElementById('vcAdCopy').checked = c.adCopy === true;
   // 프리미엄 지표 묶음은 프리미엄 캠페인(3단계 화면)에서만 고른다
   const pmRow = document.getElementById('vcPremiumRow');
   if (pmRow) { pmRow.style.display = document.getElementById('p-channels').classList.contains('active') ? '' : 'none'; document.getElementById('vcPremium').checked = c.premium !== false; }
@@ -1476,7 +1481,7 @@ function openVidColsModal() {
 function closeVidColsModal() { document.getElementById('vidColsModal').classList.remove('open'); }
 async function saveVidCols() {
   const key = ruCampaignKey();     // 지금 열어 둔 화면(캠페인)의 설정 — 표가 비어 있어도 저장된다
-  const cols = { paid: document.getElementById('vcPaid').checked, adTag: document.getElementById('vcAdTag').checked, premium: document.getElementById('vcPremium').checked };
+  const cols = { paid: document.getElementById('vcPaid').checked, adTag: document.getElementById('vcAdTag').checked, cta: document.getElementById('vcCta').checked, adCopy: document.getElementById('vcAdCopy').checked, premium: document.getElementById('vcPremium').checked };
   if (Api.enabled && Api.isLoggedIn() && Api.isAdmin() && key && ruReportKey(key)) {
     const r = await Api.req('/api/campaign-meta?campaign=' + encodeURIComponent(key), { method: 'POST', body: { columns: cols } });
     if (!r.ok) { alert(r.error || '표시 설정을 서버에 저장하지 못했습니다.'); return; }
@@ -2654,18 +2659,29 @@ async function submitCampaignReg() {
     thumb: document.getElementById('creg-thumb-url')?.value.trim() || '',
     status: 'recruiting',
   };
+  // 검토 항목 — 이 캠페인의 참여 영상 표 열 보이기 설정([표시 설정]과 같은 값)으로 저장한다
+  const rv = id => !!document.getElementById(id)?.checked;
+  const cols = { paid: rv('creg-rv-paid'), adTag: rv('creg-rv-adtag'), cta: rv('creg-rv-cta'), adCopy: rv('creg-rv-adcopy'), premium: true };
 
   // 서버가 있으면 서버에 저장 → 광고주 화면에도 보이고 새로고침해도 남는다
   if (Api.enabled && (Api.isUp() || await Api.ping())) {
     if (!Api.isAdmin()) { alert('관리자 계정으로 로그인해야 캠페인을 등록할 수 있습니다.'); return; }
     const r = await Api.req('/api/campaigns', { method: 'POST', body: data });
     if (!r.ok) { alert(r.error || '캠페인 등록에 실패했습니다.'); return; }
+    const cid = r.data && r.data.campaign && r.data.campaign.id;
+    if (cid) {
+      window._colsByKey[cid] = cols;
+      const mr = await Api.req('/api/campaign-meta?campaign=' + encodeURIComponent(cid), { method: 'POST', body: { columns: cols } });
+      if (!mr.ok) alert(mr.error || '검토 항목을 서버에 저장하지 못했습니다. 캠페인 화면의 [표시 설정]에서 다시 골라 주세요.');
+      else if (typeof ruNotePub === 'function') ruNotePub(cid, mr.data.pub);
+    }
     await syncCampaigns();
     closeCampaignRegModal();
     return;
   }
   // 서버가 없으면 예전처럼 이 화면에만 만든다(데모)
   const card = buildCampaignCard({ ...data, sourceId: document.getElementById('creg-source-id')?.value || '' }, { admin: true });
+  window._colsByKey[card.dataset.pmKey || card.dataset.detailKey] = cols;
   const grid = document.querySelector('#adm-panel-report .adm-report-grid');
   if (grid) grid.prepend(card);
   closeCampaignRegModal();
@@ -2688,7 +2704,7 @@ async function submitCampaignReg() {
     rejectCh, undoCh,
     chSortBy, chSetStatus, chSetReviewStatus, chSwitchTab,
     advanceReviewState, creatorRejectCh,
-    openRevisionModal, closeReviewModal, approveReview, submitRevision, saveChVideoLink,
+    approveReview, saveChVideoLink,
     openRevLogPanel, closeRevLogPanel, toggleRevCheck, postRevLogComment,
     toggleSimPost, openVidColsModal, closeVidColsModal, saveVidCols, openPmPostModal, closePmPostModal, submitPmPost, openPmMetricsModal, closePmMetricsModal, runPmMetrics, downloadPmMetricsSample,
     pmSetPlatformFilter,

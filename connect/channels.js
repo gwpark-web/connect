@@ -257,7 +257,6 @@ const chReviewState = {}; // '최종 확정 중'→'제작 중'→'검토 필요
 
 let _chChecked      = new Set();
 let _chPendingIdx   = null;
-let _chReviewIdx    = null; // 영상 검토 모달 대상 채널 인덱스
 // 캠페인 제작 영상 링크 — 채널 개별이 아니라 캠페인 1개 통일. 검토 시 이 링크를 연다.
 const CH_VIDEO_LINK_KEY = 'cs_ch_video_link';
 let _chVideoLink = '';
@@ -927,15 +926,15 @@ function renderReviewPanel() {
     const VIEW_BTN = _chVideoLink
       ? `<a class="ch-rv-view-btn" href="${_chVideoLink}" target="_blank" rel="noopener">영상 보기 →</a>`
       : `<span class="ch-rv-view-btn ch-rv-view-btn--off" title="관리자가 캠페인 영상 링크를 등록해야 합니다">영상 보기 →</span>`;
-    // 수정 중이어도 수정 요청을 다시 보낼 수 있어야 한다
     const BRAND_BTN = {
-      '검토 필요': `${VIEW_BTN}<button class="ch-rv-sim-btn" data-fn="openRevisionModal" data-args="${i}">수정 요청</button><button class="ch-rv-review-btn" data-fn="approveReview" data-args="${i}">승인</button>`,
-      '수정 중':   `${VIEW_BTN}<button class="ch-rv-sim-btn" data-fn="openRevisionModal" data-args="${i}">수정 요청</button><button class="ch-rv-review-btn" data-fn="approveReview" data-args="${i}">승인</button>`,
+      '검토 필요': `${VIEW_BTN}<button class="ch-rv-review-btn" data-fn="approveReview" data-args="${i}">승인</button>`,
+      '수정 중':   `${VIEW_BTN}<button class="ch-rv-review-btn" data-fn="approveReview" data-args="${i}">승인</button>`,
     };
-    const cmts = chComments[i] || [];
-    // 소통 버튼: 관리자·광고주 모두 — 수정 요청 N건 · 의견 M건, 아무것도 없으면 "의견 남기기"
-    const logLabel = [revs.length ? `수정 요청 ${revs.length}건` : '', cmts.length ? `의견 ${cmts.length}건` : ''].filter(Boolean).join(' · ') || '의견 남기기';
-    const LOG_BTN = `<button class="ch-rv-log-btn" data-fn="openRevLogPanel" data-args="${i}">${logLabel}${isAdmin && unchecked ? `<span class="ch-rv-log-dot"></span>` : ''}</button>`;
+    // [수정 요청] 버튼: 관리자·광고주 모두, '검토 필요'·'수정 중'일 때만 — 누르면 오른쪽 수정 요청 창이 열린다(건수는 작은 배지)
+    // 수정 중이어도 수정 요청을 다시 보낼 수 있어야 한다
+    const LOG_BTN = (rs === '검토 필요' || rs === '수정 중')
+      ? `<button class="ch-rv-log-btn" data-fn="openRevLogPanel" data-args="${i}">수정 요청${revs.length ? `<span class="ch-rv-log-count">${revs.length}</span>` : ''}${isAdmin && unchecked ? `<span class="ch-rv-log-dot"></span>` : ''}</button>`
+      : '';
     const simBtns = ADMIN_BTN[rs] || `<span class="ch-rv-sim-inactive">진행 중</span>`;
     return `<div class="ch-rv-item">
       <div class="ch-rv-left">
@@ -1028,10 +1027,10 @@ function _pmResultRows(doneItems) {
   return { posted, pending: doneItems.filter(({ i }) => !used.has(i)) };
 }
 
-// 열 구성은 업로드당 표의 머리글을 그대로 쓰고, 유료광고·#광고 오른쪽에 프리미엄 지표 5개 열(공유·평균 시청·국가·연령대·성별)을 더한다.
+// 열 구성은 업로드당 표의 머리글을 그대로 쓰고, 검토 항목 열(유료광고·#광고·시청유도·광고문구) 오른쪽에 프리미엄 지표 5개 열(공유·평균 시청·국가·연령대·성별)을 더한다.
 // 열이 늘어도 표가 넘치지 않도록 이 표는 고정 폭 열을 더 좁게 잡고, 남는 폭은 영상 제목(2줄까지)이 받는다.
 const PM_COLS = [['공유', 42], ['평균 시청', 50], ['국가', 48], ['연령대', 52], ['성별', 42]];
-const PM_TIGHT = { '플랫폼': 36, '업로드일': 62, '채널명': 76, '구독자': 46, '영상 길이': 44, '조회수': 62, '참여율': 46, '좋아요': 48, '댓글': 40, '유료광고': 44, '#광고': 36, '짤': 40 };
+const PM_TIGHT = { '플랫폼': 36, '업로드일': 62, '채널명': 76, '구독자': 46, '영상 길이': 44, '조회수': 62, '참여율': 46, '좋아요': 48, '댓글': 40, '유료광고': 44, '#광고': 36, '시청유도': 44, '광고문구': 44, '짤': 40 };
 function _pmTheadHtml() {
   const src = document.querySelector('#p-detail-upload .vid-table thead');
   if (!src) return '';
@@ -1039,7 +1038,7 @@ function _pmTheadHtml() {
   const ths = [...th.querySelectorAll('th')];
   const label = h => h.textContent.replace(/[↓↕↑]/g, '').trim();
   ths.forEach(h => { const w = PM_TIGHT[label(h)]; if (w) h.style.width = w + 'px'; });
-  const after = ths.find(h => label(h) === '#광고');
+  const after = ths.find(h => label(h) === '광고문구') || ths.find(h => label(h) === '#광고');   // 검토 항목 열(유료광고~광고문구) 오른쪽
   PM_COLS.slice().reverse().forEach(([t, w]) => {
     const n = document.createElement('th');
     n.className = 'col-premium'; n.style.cssText = `width:${w}px;text-align:center`; n.textContent = t;
@@ -1789,28 +1788,6 @@ function saveChVideoLink() {
   }
 }
 
-// 수정 요청 팝업 — 영상은 행의 [영상 보기]로 빠졌으므로 이력 + 입력란만 보여준다
-function openRevisionModal(idx) {
-  _chReviewIdx = Number(idx);
-  const ch = channels[_chReviewIdx];
-  if (!ch) return;
-
-  const nameEl = document.getElementById('chRvModalName');
-  const metaEl = document.getElementById('chRvModalMeta');
-  if (nameEl) nameEl.textContent = `${ch.name} 수정 요청`;
-  if (metaEl) metaEl.textContent = `${ch.handle} · ${PLAT_LABEL[ch.platform] || ch.platform}`;
-
-  _renderRevisionHistory(_chReviewIdx);
-
-  const ta = document.getElementById('chRvRevisionText');
-  if (ta) { ta.value = ''; ta.addEventListener('input', _onRevisionInput); }
-  const btn = document.getElementById('chRvFooterSubmit');
-  if (btn) btn.disabled = true;
-  document.getElementById('chReviewModal').classList.add('open');
-  document.body.style.overflow = 'hidden';
-  if (ta) ta.focus();
-}
-
 // ── 채널별 소통(수정 요청 + 의견) ────────────────────────────────────
 // 광고주의 수정 요청과 관리자·광고주의 의견을 한 흐름으로 보여 준다. 서버에 연결되어 있으면 서버에 저장되어
 // 다른 브라우저(관리자 ↔ 광고주)에서도 보인다. 화면은 이 페이지를 열 때·소통 창을 열 때 서버 내용으로 맞춘다.
@@ -1854,65 +1831,12 @@ async function _pmLogPost(i, kind, text) {
   return true;
 }
 
-function _renderRevisionHistory(i) {
-  const histBox = document.getElementById('chRvHistBox');
-  if (!histBox) return;
-  const list = chRevisions[i] || [];
-  const adminCmts = (chComments[i] || []).filter(m => m.by === 'admin');
-  if (!list.length && !adminCmts.length) { histBox.style.display = 'none'; histBox.innerHTML = ''; return; }
-  histBox.style.display = '';
-  const items = list.map(r => ({ ts: r.ts, html: `
-    <div class="ch-rv-hist-item">
-      <div class="ch-rv-hist-meta"><span class="ch-rv-hist-round">${r.round}차 요청</span><span class="ch-rv-hist-ts">${escHtml(r.ts)}</span></div>
-      <div class="ch-rv-hist-text">${escHtml(r.text)}</div>
-    </div>` })).concat(adminCmts.map(m => ({ ts: m.ts, html: `
-    <div class="ch-rv-hist-item ch-rv-hist-item--admin">
-      <div class="ch-rv-hist-meta"><span class="ch-rv-hist-round">관리자 답변</span><span class="ch-rv-hist-ts">${escHtml(m.ts)}</span></div>
-      <div class="ch-rv-hist-text">${escHtml(m.text)}</div>
-    </div>` })));
-  items.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
-  histBox.innerHTML = `<div class="ch-rv-hist-title">수정 요청 내역</div>` + items.map(x => x.html).join('');
-}
-
-function _onRevisionInput() {
-  const btn = document.getElementById('chRvFooterSubmit');
-  if (btn) btn.disabled = !this.value.trim();
-}
-
-function closeReviewModal() {
-  const modal = document.getElementById('chReviewModal');
-  if (modal) { modal.classList.remove('open'); document.body.style.overflow = ''; }
-  const ta = document.getElementById('chRvRevisionText');
-  if (ta) ta.removeEventListener('input', _onRevisionInput);
-  _chReviewIdx = null;
-}
-
 function approveReview(idx) {
-  const i = idx !== undefined ? Number(idx) : _chReviewIdx;
-  if (i === null || i === undefined) return;
+  const i = Number(idx);
+  if (idx === undefined || idx === null || isNaN(i)) return;
   chReviewState[i] = '승인 완료';
-  closeReviewModal();
   updateChSummary();
   showToast('승인되었습니다');
-}
-
-function submitRevision() {
-  const ta = document.getElementById('chRvRevisionText');
-  if (!ta || !ta.value.trim()) return;
-  if (_chReviewIdx === null) return;
-  const text = ta.value.trim();
-  if (!chRevisions[_chReviewIdx]) chRevisions[_chReviewIdx] = [];
-  const round = chRevisions[_chReviewIdx].length + 1;
-  const now = new Date();
-  const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-  const idxSent = _chReviewIdx;
-  chRevisions[idxSent].push({ round, ts, text, tmp: true });
-  chReviewState[idxSent] = '수정 중';
-  closeReviewModal();
-  updateChSummary();
-  showToast('수정 요청이 전달되었습니다');
-  // 서버에 올려 관리자 화면(다른 브라우저)에서도 보이게 한다 — 성공하면 서버 기록으로 교체된다
-  _pmLogPost(idxSent, 'revision', text).then(ok => { if (ok) { renderReviewPanel(); } });
 }
 
 // ── 수정 요청 로그 (관리자) ──────────────────────────────────────────
@@ -1926,13 +1850,20 @@ function openRevLogPanel(idx) {
   if (!ch) return;
   const meta = document.getElementById('chRevLogMeta');
   if (meta) meta.textContent = `${ch.name} · ${ch.handle}`;
-  const input = document.getElementById('chRevLogInput'); if (input) input.value = '';
+  // 광고주가 쓰면 수정 요청, 관리자가 쓰면 답변(의견)으로 남는다
+  const admin = isAdminViewer();
+  const input = document.getElementById('chRevLogInput');
+  if (input) {
+    input.value = '';
+    input.placeholder = admin ? '수정 요청에 대한 답변을 남겨 주세요. (⌘/Ctrl + Enter 로 등록)' : '수정할 내용을 구체적으로 적어 주세요. 보내면 이 채널은 \'수정 중\'으로 바뀝니다. (⌘/Ctrl + Enter 로 보내기)';
+  }
+  const post = document.getElementById('chRevLogPost'); if (post) post.textContent = admin ? '등록' : '수정 요청 보내기';
   _renderRevLog();
   document.getElementById('chRevSheet').removeAttribute('hidden');
   pmLogLoad();   // 다른 사람이 남긴 글이 있으면 최신으로 맞춘다
 }
 
-// 소통 창에서 의견 등록 — 관리자·광고주 모두 쓸 수 있다
+// 수정 요청 창에서 등록 — 광고주는 수정 요청(kind:'revision', 채널은 '수정 중'으로), 관리자는 의견(답변)
 async function postRevLogComment() {
   const input = document.getElementById('chRevLogInput');
   const text = (input?.value || '').trim();
@@ -1940,6 +1871,18 @@ async function postRevLogComment() {
   const i = _revLogIdx;
   const btn = document.getElementById('chRevLogPost'); if (btn) btn.disabled = true;
   const role = isAdminViewer() ? 'admin' : 'advertiser';
+  if (role === 'advertiser') {
+    // 화면에 먼저 남기고 '수정 중'으로 바꾼다 — 서버에 저장되면 서버 기록으로 교체된다(실패하면 이 화면에만 남는다)
+    (chRevisions[i] = chRevisions[i] || []).push({ round: chRevisions[i].length + 1, ts: _logTs(new Date()), text, tmp: true });
+    chReviewState[i] = '수정 중';
+    if (_logServer()) await _pmLogPost(i, 'revision', text);
+    if (input) input.value = '';
+    if (btn) btn.disabled = false;
+    _renderRevLog();
+    updateChSummary();
+    showToast('수정 요청이 전달되었습니다');
+    return;
+  }
   if (_logServer()) {
     const ok = await _pmLogPost(i, 'comment', text);
     if (!ok) { if (btn) btn.disabled = false; return; }
@@ -1973,7 +1916,7 @@ function _renderRevLog() {
   const items = [];
   (chRevisions[_revLogIdx] || []).forEach(r => items.push({ type: 'rev', ts: r.ts, r }));
   (chComments[_revLogIdx] || []).forEach(m => items.push({ type: 'cmt', ts: m.ts, m }));
-  if (!items.length) { list.innerHTML = `<div class="ch-revlog-empty">아직 소통 내역이 없습니다. 아래에서 의견을 남겨 보세요.</div>`; return; }
+  if (!items.length) { list.innerHTML = `<div class="ch-revlog-empty">아직 수정 요청 내역이 없습니다.</div>`; return; }
   items.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));   // 최신이 위
   list.innerHTML = items.map(it => {
     if (it.type === 'cmt') {

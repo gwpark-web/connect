@@ -511,6 +511,7 @@ function setCardSlide(cardId, slideIdx) {
 
 // ── 새 캠페인 요청 모달 ──
 function openNewCampaignModal() {
+  ncrSwitchTab('campaign');   // 다시 열면 항상 '새 캠페인 요청' 탭
   document.getElementById('newCampaignModal').classList.add('open');
   document.body.style.overflow = 'hidden';
 }
@@ -582,6 +583,55 @@ function submitNewCampaign() {
     alert('전송 중 오류가 발생했습니다. 다시 시도해주세요.');
   }).finally(() => {
     if (submitBtn) submitBtn.disabled = false;
+  });
+}
+
+// 팝업 탭 전환: campaign(새 캠페인 요청) / inquiry(문의하기) — 2026-11-30
+function ncrSwitchTab(tab) {
+  const inq = tab === 'inquiry';
+  const set = (id, show) => { const el = document.getElementById(id); if (el) el.hidden = !show; };
+  set('ncrPaneCampaign', !inq); set('ncrFootCampaign', !inq);
+  set('ncrPaneInquiry', inq);   set('ncrFootInquiry', inq);
+  [['ncrTabCampaign', !inq], ['ncrTabInquiry', inq]].forEach(([id, on]) => {
+    const b = document.getElementById(id); if (!b) return;
+    b.classList.toggle('selected', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const t = document.getElementById('ncrTitle'), sub = document.getElementById('ncrSub');
+  if (t) t.textContent = inq ? '문의하기' : '새 캠페인 요청';
+  if (sub) sub.textContent = inq ? '궁금한 점을 남겨 주시면 담당자가 확인 후 회신드립니다' : '요청 주시면 담당자가 일정과 상품 확인 후 회신드립니다';
+}
+
+// 로그인한 광고주의 일반 문의 — 새 캠페인 요청과 같은 방식(EmailJS)으로 담당자에게 보낸다
+function submitAdvInquiry() {
+  const type = document.getElementById('ncrq-type').value;
+  const titleEl = document.getElementById('ncrq-title'), bodyEl = document.getElementById('ncrq-body');
+  const title = titleEl.value.trim(), text = bodyEl.value.trim();
+  titleEl.classList.toggle('error', !title);
+  bodyEl.classList.toggle('error', !text);
+  if (!title || !text) return;
+  const user = (typeof Api !== 'undefined' && Api.user && Api.user()) || null;
+  const body =
+    (user ? `문의 계정          : ${user.email || ''}${user.brand ? ' (' + user.brand + ')' : ''}\n` : '') +
+    `문의 유형         : ${type || '(미선택)'}\n` +
+    `제목              : ${title}\n` +
+    `내용              :\n${text}`;
+  const btn = document.getElementById('ncrqSubmit');
+  if (btn) btn.disabled = true;
+  emailjs.send(EJS_SVC, EJS_TPL, {
+    subject: `[커넥트 스튜디오] 광고주 문의 - ${title}`,
+    body, message: body,
+    from_name: (user && (user.brand || user.name)) || title,
+    reply_to: (user && user.email) || '',
+  }).then(() => {
+    closeNewCampaignModal();
+    document.getElementById('ncrq-type').value = ''; titleEl.value = ''; bodyEl.value = '';
+    const toast = document.getElementById('ncrqToast');
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+  }).catch(() => {
+    alert('전송 중 오류가 발생했습니다. 다시 시도해주세요.');
+  }).finally(() => {
+    if (btn) btn.disabled = false;
   });
 }
 
@@ -2627,7 +2677,7 @@ async function submitCampaignReg() {
   const fnMap = {
     goTo, goToAuth, goBackToList, doLogin, doLogout,
     submitInquiry, submitBrochure, setCardSlide,
-    openNewCampaignModal, closeNewCampaignModal,
+    openNewCampaignModal, closeNewCampaignModal, ncrSwitchTab, submitAdvInquiry,
     selectCampaignProduct, toggleCampaignPlatform, submitNewCampaign,
     toggleVidList, goMyPage, fetchBestComments,
     openTaxModal, closeTaxModal, submitTaxRequest,

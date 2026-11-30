@@ -2218,6 +2218,24 @@ body.p0-active .auth-page.fullpage { background: linear-gradient(135deg, rgba(26
 
 .ncr-body { padding: 24px 28px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
 
+/* 새 캠페인 요청 팝업 탭(2026-11-30) */
+.ncr-tabs { display: flex; gap: 8px; padding: 16px 28px 0; flex-shrink: 0; }
+.ncr-tab {
+  flex: 1; min-width: 0; padding: 10px 8px; border-radius: 8px; border: 1.5px solid var(--border);
+  background: var(--white); color: var(--gray-dark);
+  font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', 'Segoe UI', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  transition: all 0.15s;
+}
+.ncr-tab:hover { border-color: var(--orange); color: var(--orange); }
+.ncr-tab.selected { background: rgba(255,69,0,0.05); border-color: var(--orange); color: var(--orange); }
+#newCampaignModal [data-ncr-pane][hidden] { display: none; }
+.ncr-select { appearance: auto; background: var(--white); cursor: pointer; }
+@media (max-width: 600px) {
+  .ncr-tabs { gap: 6px; }
+  .ncr-tab { font-size: 13px; }
+}
+
 .ncr-field { display: flex; flex-direction: column; gap: 8px; }
 /* 라벨을 flex 행으로 둬야 보조 문구를 우측 끝으로 보낼 수 있다
    (문의 페이지 .inq-section-head 와 같은 배치) */

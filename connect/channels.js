@@ -210,9 +210,8 @@ const CH_POST = {
   11: { url: 'https://www.youtube.com/shorts/oBn5tC9jLqM', uploadedAt: '2025-07-22 12:30' },
 };
 
-// 시뮬레이션: 초기 게시물 등록 완료 채널 인덱스 (관리자 미구축으로 클라이언트 토글)
-// TODO: 어드민 구축 시 서버 상태로 대체
-let _simPosted = new Set([0, 6]);
+// 서버 없이(데모) 영상 링크가 들어간 채널 인덱스. 처음엔 비어 있다 — 승인된 채널은 리포트를 올리기 전까지 '-' 행으로만 보인다(11-30 흐름).
+let _simPosted = new Set();
 
 // ── 채널별 수정 요청 히스토리 (더미: 시간순 누적) ────────────────────
 // 채널별 의견(광고주·관리자가 수정 요청과 별개로 남기는 글): { 채널 index: [{by, name, text, ts, sid?}] }
@@ -968,8 +967,10 @@ const _pmNm = v => String(v == null ? '' : v).trim().replace(/\s+/g, ' ');
 
 // 한 채널(또는 게시물)의 프리미엄 지표. 서버에 연결되어 있으면 서버에 올라온 리포트에서 CID 로 찾고, 아니면 예시 값(이 화면 전용)을 쓴다
 const _PM_EMPTY = { watch: null, reach: null, shares: null, age: null, country: null, gender: null };
-function _pmMetricOf(cid, i) {
-  if (_pmSrvOn()) { const m = _pmSrvGet().metrics; return cid && m[cid] ? Object.assign({}, _PM_EMPTY, m[cid]) : null; }
+// CID 가 없는 채널(인스타그램·틱톡 등)은 '플랫폼|채널명' 대체 키로 지표를 저장·조회한다(서버는 키 글자만 본다)
+const _pmAltKey = (plat, name) => ('ch:' + (plat || 'yt') + '|' + _pmNm(name)).slice(0, 60);
+function _pmMetricOf(cid, i, alt) {
+  if (_pmSrvOn()) { const m = _pmSrvGet().metrics; const k = cid && m[cid] ? cid : (alt && m[alt] ? alt : ''); return k ? Object.assign({}, _PM_EMPTY, m[k]) : null; }
   return i >= 0 && CH_PREMIUM[i] ? CH_PREMIUM[i] : null;
 }
 
@@ -1004,15 +1005,18 @@ function pmSetServerRows(rows, pub) {
 }
 const pmIsResultTable = t => !!(t && t.id === 'pmResultTable');
 
-// 영상 링크를 등록하기 전의 이 화면 전용 행(서버가 없을 때 / 예시 캠페인)
+// 서버 없이(데모) 리포트로 영상 링크가 들어간 채널의 행 — 영상 제목~광고문구는 유튜브에서 읽어야 하므로(서버 필요) '-' 로 둔다
 function _pmLocalRow(ch, i) {
-  const p = CH_POST[i] || {}, v = CH_VIDEO[i] || {};
-  const d = String(p.uploadedAt || '').match(/^\d{2}(\d{2})-(\d{2})-(\d{2})/);
-  const row = { name: ch.name, '플랫폼': ch.platform, '영상 제목': v.title || '영상 보기', '영상 URL': p.url && p.url !== '#' ? p.url : '' };
-  if (d) row['업로드일'] = `${d[1]}/${d[2]}/${d[3]}`;
+  const p = CH_POST[i] || {};
+  const row = { name: ch.name, '플랫폼': ch.platform, '영상 URL': p.url && p.url !== '#' ? p.url : '' };
   if (ch.subsNum != null) row['구독자'] = fmtSubs(ch.subsNum);
   if (ch.cid) row.cid = ch.cid;
   return row;
+}
+
+// 상태(공개/비공개)는 영상 링크가 있고 유튜브에서 읽어 온(=갱신된) 행에만 보인다. 그 전에는 '-'
+function _pmRowRead(row) {
+  return !!(row && /^https?:\/\//i.test(String(row['영상 URL'] || '')) && ruParseNumber(row['조회수']) !== null);
 }
 
 // 표에 넣을 행: 등록된 게시물 + 아직 등록 전인 승인 채널
@@ -1056,12 +1060,10 @@ function _pmPendingRow(table, ch, i, isAdmin, d) {
   const pc = td('플랫폼'); if (pc) pc.innerHTML = platBadge(ch.platform);
   const nc = td('채널명'); if (nc) { nc.textContent = ch.name; nc.title = ch.name; }
   const sc = td('구독자'); if (sc && ch.subsNum != null) sc.textContent = fmtSubs(ch.subsNum);
-  const vc = td('영상 제목');
-  if (vc) vc.innerHTML = isAdmin
-    ? `<button class="ch-sim-btn ch-sim-btn--off" data-fn="openPmPostModal" data-args="${i}">+ 등록</button>`
-    : '<span class="ch-result-wait">등록 대기</span>';
+  // 영상 링크가 들어오기 전(리포트 업로드 전)에는 플랫폼·채널명·구독자·짤만 채우고 나머지는 모두 '-'
+  const vc = td('영상 제목'); if (vc) vc.textContent = '-';
   const zc = td('짤'); if (zc) zc.innerHTML = zealBadgeHtml(ch);
-  _pmFillMetricCells(table, tr, d);
+  _pmFillMetricCells(table, tr, null);
   const st = td('상태'); if (st) st.innerHTML = '<span class="vid-vis vid-vis--none">-</span>';
   const dc = tr.querySelector('.vid-del-col'); if (dc) dc.innerHTML = '';   // 지울 게시물이 아직 없다
   return tr;
@@ -1090,6 +1092,12 @@ function _pmFillResultTable(table, posted, pending, doneCount, isAdmin) {
       // 제목이 없는 영상(링크만 저장한 인스타그램·틱톡)은 '영상 보기'로 링크가 보이게 한다
       const a = tr.querySelector('.vid-table-link');
       if (a && a.textContent.trim() === '-') a.textContent = '영상 보기';
+      // 상태: 유튜브에서 읽어 온 행만 공개/비공개, 아니면 '-'
+      const st = tr.children[ruTableColIndex(table, '상태')];
+      if (st) {
+        if (!_pmRowRead(x.row)) st.innerHTML = '<span class="vid-vis vid-vis--none">-</span>';
+        else { const priv = /비공개/.test(String(x.row['상태'] || '')); st.innerHTML = `<span class="vid-vis ${priv ? 'vid-vis--private' : 'vid-vis--public'}">${priv ? '비공개' : '공개'}</span>`; }
+      }
     });
   }
   pending.forEach(({ ch, i, d }) => tbody.appendChild(_pmPendingRow(table, ch, i, isAdmin, d)));
@@ -1164,10 +1172,17 @@ async function pmDeletePost(row) {
   renderResultPanel();
 }
 
-// ── 프리미엄 지표 리포트 업로드(CID 기준) ──────────────────────────────
+// ── 프리미엄 리포트 업로드: 행마다 채널(채널명 또는 CID) + 영상 링크 + 프리미엄 지표(공유·평균 시청·국가·연령대·성별) ──
+// (11-30 흐름) 예전의 '프리미엄 지표' 탭·업로드를 이 업로드 하나로 합쳤다. 함수 이름(openPmMetricsModal 등)과 모달(#pmMetricsModal)은 그대로 쓴다.
+//  · 채널은 이 캠페인의 승인 채널과 CID → 채널명 순서로 맞춘다(맞지 않는 행은 건너뛰고 알려 준다)
+//  · 영상 링크는 서버의 /api/premium/post 로 저장 — 유튜브 링크면 서버가 업로드일·영상 제목·길이·조회수·참여율·좋아요·댓글·유료광고·#광고를 읽어 채운다
+//  · 지표는 /api/premium/metrics 로 저장(키 = CID, 없으면 '플랫폼|채널명' 대체 키)
+//  · 서버가 없으면(데모) 이 화면에만 반영 — 영상 제목~광고문구는 '-' 로 남는다
 // 헤더 이름으로 열을 찾는다 — 열 순서·대소문자·공백·괄호 안 설명((초) 등)은 상관없고, 모르는 열은 무시한다
 const PM_METRIC_HEADS = {
   cid: ['cid', '채널id', '채널아이디', 'channelid', '채널코드'],
+  name: ['채널명', '채널', '채널이름', 'channel', 'channelname', 'name'],
+  url: ['영상url', 'url', '영상링크', '링크', '영상주소', 'videourl', 'link', '게시물url', '게시물링크'],
   shares: ['공유', '공유수', '공유횟수', 'shares', 'share'],
   watch: ['평균시청', '평균시청시간', '평균시청초', '평균시청시간초', '시청시간', 'avgwatch', 'avgwatchtime', 'watchtime'],
   reach: ['도달', '도달수', 'reach'],
@@ -1175,8 +1190,26 @@ const PM_METRIC_HEADS = {
   age: ['연령대', '연령', '나이', 'age', 'agegroup'],
   gender: ['성별', 'gender', 'sex'],
 };
+const PM_METRIC_FIELDS = ['shares', 'watch', 'reach', 'country', 'age', 'gender'];
 const _pmHeadKey = h => String(h == null ? '' : h).toLowerCase().replace(/\([^)]*\)|（[^）]*）/g, '').replace(/[\s_\-./]/g, '');
-let _pmMetricRows = null;
+let _pmMetricRows = null;      // 파일에서 읽은 행 [{cid, name, url, shares…}]
+
+// 서버의 cleanMetric 과 같은 규칙(서버 없이 데모로 쓸 때만 쓴다)
+const _PM_COUNTRY = { '한국': 'KR', '대한민국': 'KR', korea: 'KR', 'south korea': 'KR', '미국': 'US', usa: 'US', 'united states': 'US', '일본': 'JP', japan: 'JP' };
+function _pmCleanMetric(raw) {
+  const o = {};
+  const num = v => { const t = String(v == null ? '' : v).trim(); const ms = t.match(/^(\d+):(\d{1,2})$/); if (ms) return +ms[1] * 60 + +ms[2]; const m = t.replace(/,/g, '').match(/-?\d+(\.\d+)?/); return m ? Math.round(+m[0]) : null; };
+  const sh = num(raw.shares); if (sh !== null) o.shares = sh;
+  const w = num(raw.watch); if (w !== null) o.watch = w;
+  const rc = num(raw.reach); if (rc !== null) o.reach = rc;
+  const c = String(raw.country == null ? '' : raw.country).trim().toLowerCase();
+  if (c) { const k = _PM_COUNTRY[c] || (/^[a-z]{2}$/.test(c) ? c.toUpperCase() : ''); if (k) o.country = k; }
+  const a = String(raw.age == null ? '' : raw.age).match(/\d+/);
+  if (a) { const n = +a[0]; o.age = n < 25 ? '18-24' : n < 35 ? '25-34' : n < 45 ? '35-44' : n < 55 ? '45-54' : '55+'; }
+  const g = String(raw.gender == null ? '' : raw.gender).trim().toLowerCase();
+  if (/^(f|female|여|여성|여자)$/.test(g)) o.gender = 'F'; else if (/^(m|male|남|남성|남자)$/.test(g)) o.gender = 'M';
+  return o;
+}
 
 function openPmMetricsModal() {
   _pmMetricRows = null;
@@ -1189,11 +1222,11 @@ function openPmMetricsModal() {
 function closePmMetricsModal() { document.getElementById('pmMetricsModal')?.classList.remove('open'); }
 
 function downloadPmMetricsSample() {
-  ruSaveBlob('프리미엄지표_업로드_샘플.xlsx', Xlsx.write([
-    ['CID', '공유', '평균 시청', '국가', '연령대', '성별', '도달'],
-    ['UCnLwQwwn3Q4NaTjfEPB9Brg', '412', '34', '한국', '25-34', '여성', '128400'],
-    ['UC채널ID24자리', '133', '21', '미국', '35-44', '남성', ''],
-  ], { numericCols: ['공유', '평균 시청', '도달'], sheetName: '프리미엄지표' }));
+  ruSaveBlob('프리미엄_리포트_업로드_샘플.xlsx', Xlsx.write([
+    ['채널명', 'CID', '영상 URL', '공유', '평균 시청', '국가', '연령대', '성별'],
+    ['삽시간', 'UCnLwQwwn3Q4NaTjfEPB9Brg', 'https://www.youtube.com/shorts/영상ID11자리', '412', '34', '한국', '25-34', '여성'],
+    ['패피소희', '', 'https://www.instagram.com/reel/게시물ID/', '133', '21', '한국', '35-44', '남성'],
+  ], { numericCols: ['공유', '평균 시청'], sheetName: '프리미엄리포트' }));
 }
 
 async function pmMetricsFileChosen(input) {
@@ -1205,43 +1238,112 @@ async function pmMetricsFileChosen(input) {
   if (!file) return;
   let rows;
   try { rows = await ruReadFile(file); } catch (e) { if (lb) lb.textContent = e.message || '파일을 읽을 수 없습니다.'; return; }
-  // 제목 줄이 먼저 있어도 되도록 위쪽 10줄 안에서 CID 헤더가 있는 줄을 머리글로 본다
-  const hi = rows.slice(0, 10).findIndex(r => r.some(c => PM_METRIC_HEADS.cid.includes(_pmHeadKey(c))));
-  if (hi < 0) { if (lb) lb.textContent = '"CID" 열을 찾을 수 없습니다. 샘플 파일 형식을 확인해주세요.'; return; }
+  // 제목 줄이 먼저 있어도 되도록 위쪽 10줄 안에서 채널명 또는 CID 헤더가 있는 줄을 머리글로 본다
+  const isKey = c => PM_METRIC_HEADS.cid.includes(_pmHeadKey(c)) || PM_METRIC_HEADS.name.includes(_pmHeadKey(c));
+  const hi = rows.slice(0, 10).findIndex(r => r.some(isKey));
+  if (hi < 0) { if (lb) lb.textContent = '"채널명" 또는 "CID" 열을 찾을 수 없습니다. 샘플 파일 형식을 확인해주세요.'; return; }
   const head = rows[hi].map(_pmHeadKey);
   const idx = {};
   Object.keys(PM_METRIC_HEADS).forEach(k => { idx[k] = head.findIndex(h => PM_METRIC_HEADS[k].includes(h)); });
-  if (!['shares', 'watch', 'country', 'age', 'gender'].some(k => idx[k] >= 0)) { if (lb) lb.textContent = '지표 열(공유·평균 시청·국가·연령대·성별)이 하나도 없습니다.'; return; }
+  if (idx.url < 0 && !PM_METRIC_FIELDS.some(k => idx[k] >= 0)) { if (lb) lb.textContent = '영상 URL 열과 지표 열(공유·평균 시청·국가·연령대·성별)이 하나도 없습니다.'; return; }
   _pmMetricRows = rows.slice(hi + 1).map(r => {
-    const o = { cid: String(r[idx.cid] || '').trim() };
-    Object.keys(idx).forEach(k => { if (k !== 'cid' && idx[k] >= 0) o[k] = r[idx[k]]; });
+    const o = {};
+    Object.keys(idx).forEach(k => { if (idx[k] >= 0) o[k] = String(r[idx[k]] == null ? '' : r[idx[k]]).trim(); });
     return o;
-  }).filter(r => r.cid);
+  }).filter(r => r.cid || r.name);
   if (lb) lb.textContent = `${file.name} 선택됨 (${_pmMetricRows.length}행 인식)`;
   if (btn) { btn.disabled = !_pmMetricRows.length; btn.textContent = `올리기 (${_pmMetricRows.length}개)`; }
+}
+
+// 파일의 한 행을 이 캠페인의 승인 채널에 맞춘다 — CID 우선, 없으면 채널명. 서버에 이미 저장된 게시물의 채널 ID 로도 찾는다.
+function _pmMatchChannel(r, doneItems) {
+  if (r.cid) {
+    const hit = doneItems.find(({ ch }) => ch.cid && ch.cid === r.cid);
+    if (hit) return hit;
+    const srvRow = _pmSrvOn() ? _pmSrvGet().rows.find(x => x.cid === r.cid) : null;
+    if (srvRow) { const h2 = doneItems.find(({ ch }) => (srvRow.chKey && srvRow.chKey === chKey(ch)) || (ruRowPlat(srvRow) === ch.platform && _pmNm(srvRow.name) === _pmNm(ch.name))); if (h2) return h2; }
+  }
+  if (r.name) { const nm = _pmNm(r.name); return doneItems.find(({ ch }) => _pmNm(ch.name) === nm) || null; }
+  return null;
 }
 
 async function runPmMetrics() {
   if (!_pmMetricRows || !_pmMetricRows.length) return;
   const btn = document.getElementById('pmMetricsSubmit'), st = document.getElementById('pmMetricsStatus');
   const say = (msg, bad) => { if (st) { st.hidden = false; st.textContent = msg; st.classList.toggle('pm-modal-status--bad', !!bad); } };
-  if (!_pmSrvOn() || !Api.isAdmin()) { say('프리미엄 지표는 서버에 연결된 관리자 화면에서만 올릴 수 있습니다.', true); return; }
-  btn.disabled = true; say('올리는 중…');
-  const r = await Api.req('/api/premium/metrics?campaign=' + encodeURIComponent(_logKey()), { method: 'POST', body: _pmMetricRows });
-  btn.disabled = false;
-  if (!r.ok) { say(r.error || '올리지 못했습니다.', true); return; }
-  const cur = _pmSrvGet(); cur.metrics = r.data.metrics || {};
-  if (r.data.pub && typeof ruNotePub === 'function') ruNotePub(_logKey(), r.data.pub);
-  // 이 캠페인의 채널·게시물과 CID 가 맞은 수 — 맞지 않은 CID 는 알려 준다
-  const mine = new Set([...channels.map(c => c.cid), ...(cur.rows || []).map(r => r.cid)].filter(Boolean));
-  const matched = r.data.cids.filter(c => mine.has(c)).length, miss = r.data.cids.filter(c => !mine.has(c));
+  const doneItems = channels.map((ch, i) => ({ ch, i })).filter(({ i }) => chState[i] === 'selected' && chReviewState[i] === '승인 완료');
+  const matched = [], miss = [];
+  _pmMetricRows.forEach(r => { const hit = _pmMatchChannel(r, doneItems); if (hit) matched.push({ r, ...hit }); else miss.push(r.name || r.cid); });
+  if (!matched.length) { say('이 캠페인의 승인 채널과 맞는 행이 없습니다. 채널명(또는 CID)이 ③ 결과 표의 채널명과 같은지 확인해주세요.', true); return; }
+  const badUrl = matched.filter(x => x.r.url && !/^https?:\/\/\S+$/i.test(x.r.url));
+  const missText = miss.length ? ` · 맞지 않은 행 ${miss.length}개(${miss.slice(0, 2).join(', ')}${miss.length > 2 ? ' …' : ''})` : '';
+
+  // ── 서버 연결(관리자): 영상 링크 → /api/premium/post, 지표 → /api/premium/metrics ──
+  if (_pmSrvOn()) {
+    if (!Api.isAdmin()) { say('관리자 계정으로 로그인해야 리포트를 올릴 수 있습니다.', true); return; }
+    btn.disabled = true;
+    const fails = [];
+    const cidOf = {};     // 채널 index → 영상에서 알아낸 채널 ID
+    let posted = 0, lastRows = null, lastPub = null;
+    const withUrl = matched.filter(x => x.r.url && !badUrl.includes(x));
+    for (let k = 0; k < withUrl.length; k++) {
+      const { r, ch, i } = withUrl[k];
+      say(`영상 정보를 가져오는 중… (${k + 1}/${withUrl.length})`);
+      const res = await Api.req('/api/premium/post?campaign=' + encodeURIComponent(_logKey()), { method: 'POST', body: { chKey: chKey(ch), name: ch.name, cid: ch.cid || '', platform: ch.platform, url: r.url } });
+      if (!res.ok) { fails.push(`${ch.name}: ${res.error || '저장 실패'}`); continue; }
+      posted++; lastRows = res.data.rows; lastPub = res.data.pub;
+      if (res.data.row && res.data.row.cid) cidOf[i] = res.data.row.cid;
+    }
+    if (lastRows) { const cur = _pmSrvGet(); cur.rows = lastRows; if (lastPub && typeof ruNotePub === 'function') ruNotePub(_logKey(), lastPub); }
+    // 지표 — CID(채널 목록 → 영상의 채널 ID → 파일의 CID) 가 없으면 '플랫폼|채널명' 대체 키로 저장한다
+    const mRows = matched.map(({ r, ch, i }) => {
+      const o = { cid: ch.cid || cidOf[i] || r.cid || _pmAltKey(ch.platform, ch.name) };
+      let has = false; PM_METRIC_FIELDS.forEach(f => { if (r[f]) { o[f] = r[f]; has = true; } });
+      return has ? o : null;
+    }).filter(Boolean);
+    let savedM = 0;
+    if (mRows.length) {
+      say('지표를 저장하는 중…');
+      const res = await Api.req('/api/premium/metrics?campaign=' + encodeURIComponent(_logKey()), { method: 'POST', body: mRows });
+      if (res.ok) { _pmSrvGet().metrics = res.data.metrics || {}; savedM = res.data.saved; if (res.data.pub && typeof ruNotePub === 'function') ruNotePub(_logKey(), res.data.pub); }
+      else fails.push('지표: ' + (res.error || '저장 실패'));
+    }
+    btn.disabled = false;
+    renderResultPanel();
+    pmZealSync(lastRows || [], true);
+    badUrl.forEach(x => fails.push(`${x.ch.name}: 영상 링크는 http:// 또는 https:// 로 시작해야 합니다`));
+    const msg = `영상 링크 ${posted}건 · 지표 ${savedM}건 저장${missText} · 광고주 화면에는 [연동] 후 반영됩니다.`;
+    if (fails.length) { say(msg + '\n못 올린 것: ' + fails.slice(0, 5).join(' / ') + (fails.length > 5 ? ' …' : ''), true); return; }
+    closePmMetricsModal();
+    showToast(msg);
+    return;
+  }
+
+  // ── 서버 없음(데모): 이 화면에만 반영 ──
+  matched.forEach(({ r, i }) => {
+    if (r.url && /^https?:\/\/\S+$/i.test(r.url)) { CH_POST[i] = { url: r.url }; _simPosted.add(i); }
+    const mt = _pmCleanMetric(r);
+    if (Object.keys(mt).length) CH_PREMIUM[i] = Object.assign({}, _PM_EMPTY, mt);
+  });
   closePmMetricsModal();
-  _pmActiveSubTab = 'metrics';
   renderResultPanel();
-  showToast(`지표 ${r.data.saved}건 저장 · 이 캠페인 채널과 맞은 CID ${matched}건` + (miss.length ? ` · 맞지 않은 CID ${miss.length}건(${miss.slice(0, 2).join(', ')}${miss.length > 2 ? ' …' : ''})` : '') + ' · 광고주 화면에는 [연동] 후 반영됩니다.');
-  if (!matched) alert('지표는 저장했지만, 이 캠페인의 채널·게시물과 CID가 하나도 맞지 않아 표에 보이지 않습니다.\n리포트의 CID(UC로 시작하는 채널 ID)가 이 캠페인 채널의 CID와 같은지 확인해주세요.\n(영상 링크를 등록한 채널은 영상의 채널 ID로도 맞춥니다)');
+  showToast(`${matched.length}개 채널에 반영했습니다(이 화면에만)${missText}`);
 }
 document.addEventListener('change', function(e) { if (e.target && e.target.id === 'pmMetricsFile') pmMetricsFileChosen(e.target); });
+
+// [갱신](조회수 갱신 버튼) 때 프리미엄 표에서 먼저 하는 일 — 영상 링크는 있는데 유튜브에서 아직 읽지 못한 행(업로드 때 키가 없었거나 실패)을 다시 읽어 채운다.
+// /api/premium/post 를 같은 링크로 다시 부르므로 하루 1회 한도와 상관없다. 읽은 개수를 돌려준다.
+async function pmActivateUnread() {
+  if (!_pmSrvOn() || !Api.isAdmin()) return 0;
+  const cur = _pmSrvGet();
+  const todo = (cur.rows || []).filter(r => r.chKey && ruRowPlat(r) === 'yt' && /^https?:\/\//i.test(String(r['영상 URL'] || '')) && ruParseNumber(r['조회수']) === null);
+  let n = 0;
+  for (const r of todo) {
+    const res = await Api.req('/api/premium/post?campaign=' + encodeURIComponent(_logKey()), { method: 'POST', body: { chKey: r.chKey, name: r.name, cid: r.cid || '', platform: 'yt', url: r['영상 URL'] } });
+    if (res.ok && res.data.rows) { cur.rows = res.data.rows; if (_pmRowRead(res.data.row)) n++; }
+  }
+  return n;
+}
 
 // ── 결과 패널 렌더 ────────────────────────────────────────────────────
 function renderResultPanel() {
@@ -1250,10 +1352,9 @@ function renderResultPanel() {
 
   const isAdmin = document.body.dataset.viewerRole === 'admin';
 
-  // [표시 설정]에서 프리미엄 지표를 껐으면 지표 탭을 그리지 않는다
-  const showMetrics = ((window._colsByKey || {})[_logKey()] || {}).premium !== false;
-  _pmShownMetrics = showMetrics;
-  if (!showMetrics) _pmActiveSubTab = 'videos';
+  // 프리미엄 지표는 별도 탭 없이 참여 영상 표의 열(공유~성별)로만 보인다(11-30). [표시 설정]의 켜고 끄기는 열(data-hide-premium)이 따른다.
+  _pmShownMetrics = ((window._colsByKey || {})[_logKey()] || {}).premium !== false;
+  _pmActiveSubTab = 'videos';
   const doneItems = channels
     .map((ch, i) => ({ ch, i }))
     .filter(({ i }) => chState[i] === 'selected' && chReviewState[i] === '승인 완료');
@@ -1274,13 +1375,14 @@ function renderResultPanel() {
     : doneItems.filter(({ i }) => channels[i].platform === _pmPlatformFilter);
   // 프리미엄 지표는 CID 로 찾는다 — 게시물 행은 영상의 채널 ID(없으면 채널 목록의 CID), 등록 전 채널은 채널 목록의 CID
   const postedShown = res.posted.filter(x => _pmPlatformFilter === 'all' || ruRowPlat(x.row) === _pmPlatformFilter)
-    .map(x => { const cid = x.row.cid || (x.i >= 0 && channels[x.i].cid) || ''; return { ...x, cid, d: _pmMetricOf(cid, x.i) }; });
+    .map(x => {
+      const cid = x.row.cid || (x.i >= 0 && channels[x.i].cid) || '';
+      const alt = _pmAltKey(ruRowPlat(x.row), x.i >= 0 ? channels[x.i].name : x.row.name);
+      return { ...x, cid, d: _pmMetricOf(cid, x.i, alt) };
+    });
+  // 영상 링크가 아직 없는 승인 채널 — 지표도 '-'(업로드 전)
   const pendingShown = res.pending.filter(({ ch }) => _pmPlatformFilter === 'all' || ch.platform === _pmPlatformFilter)
-    .map(it => ({ ...it, d: _pmMetricOf(it.ch.cid, it.i) }));
-  const metricEntries = [
-    ...postedShown.map(x => ({ name: x.row.name, platform: ruRowPlat(x.row), cid: x.cid, d: x.d })),
-    ...pendingShown.map(({ ch, d }) => ({ name: ch.name, platform: ch.platform, cid: ch.cid || '', d })),
-  ];
+    .map(it => ({ ...it, d: null }));
   const platFilterHtml = donePlatforms.length > 1 ? `
     <div class="vid-plat-filter" role="tablist" aria-label="플랫폼 필터">
       <button class="vid-plat-chip${_pmPlatformFilter === 'all' ? ' active' : ''}" data-fn="pmSetPlatformFilter" data-args="all">전체</button>
@@ -1437,7 +1539,7 @@ function renderResultPanel() {
           ${refreshSelectHtml}
           <button class="cd-btn cd-btn-excel vid-refresh-btn" data-fn="refreshViewCounts"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>조회수 갱신</button>
           <button class="cd-btn cd-btn-edit" data-fn="openVidColsModal" title="유료광고·#광고 열을 보일지 정합니다"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>표시 설정</button>
-          <button class="cd-btn cd-btn-edit" data-fn="openReportUploadModal"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>리포트 업로드</button>
+          <button class="cd-btn cd-btn-edit" data-fn="openPmMetricsModal" title="채널명 또는 CID · 영상 링크 · 공유~성별 지표를 한 파일로 올립니다"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>리포트 업로드</button>
         </div>` : ''}
       </div>
       <div class="vid-stat-strip">
@@ -1470,14 +1572,9 @@ function renderResultPanel() {
           <div class="vid-stat-lbl">총 댓글</div>
         </div>
       </div>
-      ${isAdmin && !_pmSrvOn() ? `<div class="ch-sim-notice"><span class="ch-sim-notice-icon">🔧</span>서버에 연결되지 않아 게시물 링크는 이 화면에만 임시로 반영됩니다(새로고침하면 사라집니다)</div>` : ''}
+      ${isAdmin && !_pmSrvOn() ? `<div class="ch-sim-notice"><span class="ch-sim-notice-icon">🔧</span>서버에 연결되지 않아 리포트(영상 링크·지표)는 이 화면에만 임시로 반영됩니다(새로고침하면 사라집니다). 영상 제목~광고문구는 서버에 연결해야 유튜브에서 읽어 옵니다</div>` : ''}
       ${platFilterHtml}
-      ${showMetrics ? `<div class="pm-tabs">
-        <button class="pm-tab${_pmActiveSubTab === 'videos' ? ' active' : ''}" data-pm-tab="videos">참여 영상</button>
-        <button class="pm-tab${_pmActiveSubTab === 'metrics' ? ' active' : ''}" data-pm-tab="metrics">프리미엄 지표</button>
-      </div>` : ''}
-
-      <div class="pm-pane${_pmActiveSubTab === 'videos' ? ' active' : ''}" id="pmPaneVideos">
+      <div class="pm-pane active" id="pmPaneVideos">
         <div class="vid-table-wrap">
           <table class="vid-table" id="pmResultTable" data-vid-mode="premium">
             ${_pmTheadHtml()}
@@ -1488,7 +1585,6 @@ function renderResultPanel() {
         <div class="vid-expand-row"><button class="vid-expand-btn" data-fn="toggleVidList" data-stop="1" hidden>전체 보기 ↓</button></div>
       </div>
 
-      ${showMetrics ? `<div class="pm-pane${_pmActiveSubTab === 'metrics' ? ' active' : ''}" id="pmPaneMetrics">${renderPremiumMetrics(metricEntries)}</div>` : ''}
     </div>`;
   _pmFillResultTable(container.querySelector('#pmResultTable'), postedShown, pendingShown, doneCount, isAdmin);
   // 패널을 다시 그리면 연동 버튼 문구가 처음 값으로 돌아가므로 현재 연동 상태를 다시 표시한다
@@ -1511,20 +1607,8 @@ document.addEventListener('click', function(e) {
 // 채널별 상세 지표. CH_POST 와 같은 형태로 두어 실제 API 수신값으로 교체하기 쉽게 한다.
 // watch=평균 시청 시간(초), reach=도달, shares=공유수, age=연령대, country=국가코드
 // age/country 가 null 이면 "조회 불가"(크리에이터가 데이터를 제공하지 않은 경우)
-const CH_PREMIUM = {
-  0:  { watch: 34, reach: 128400, shares: 412, age: '25-34', country: 'KR', gender: 'F' },
-  1:  { watch: 21, reach:  46200, shares: 133, age: '25-34', country: 'KR', gender: 'M' },
-  2:  { watch: 29, reach:  31800, shares:  96, age: '35-44', country: 'KR', gender: 'F' },
-  3:  { watch: 18, reach:  14900, shares:  51, age: '25-34', country: 'KR', gender: 'F' },
-  4:  { watch: 26, reach:   9800, shares:  38, age: '25-34', country: 'KR', gender: 'M' },
-  5:  { watch: 41, reach:  52300, shares: 187, age: '45-54', country: 'KR', gender: 'M' },
-  6:  { watch: 33, reach:  74100, shares: 260, age: '25-34', country: 'KR', gender: 'F' },
-  7:  { watch: 37, reach:  43600, shares: 155, age: '35-44', country: 'KR', gender: 'M' },
-  8:  { watch: 24, reach:  18700, shares:  62, age: '45-54', country: 'KR', gender: 'F' },
-  9:  { watch: 45, reach:  96500, shares: 331, age: '25-34', country: 'KR', gender: 'F' },
-  10: { watch: 30, reach:  22400, shares:  79, age: null,    country: null, gender: null },
-  11: { watch: null, reach: 11200, shares:  44, age: null,   country: null, gender: null },
-};
+// 서버 없이(데모)는 [리포트 업로드]로 올린 값만 들어간다 — 처음엔 비어 있어 업로드 전엔 지표 열이 모두 '-'(11-30 흐름).
+const CH_PREMIUM = {};
 
 const CH_PREMIUM_DEMO = JSON.parse(JSON.stringify(CH_PREMIUM));   // 서버 지표가 없을 때 예시 캠페인이 되돌아갈 값
 
@@ -2212,10 +2296,17 @@ async function refreshViewCounts() {
     const orig0 = btn.innerHTML;
     btn.disabled = true;
     btn.innerHTML = select ? `갱신 중… (${platLabel})` : '갱신 중…';
+    // 프리미엄 3.결과: 영상 링크만 있고 아직 유튜브에서 못 읽은 행을 먼저 읽어 채운다(하루 1회 한도와 별개)
+    const isPm = pmIsResultTable(findVisibleVidTable());
+    const activated = isPm ? await pmActivateUnread() : 0;
     const r = await Api.req('/api/refresh', { method: 'POST', body: { campaign: pageId, platform } });
     btn.disabled = false;
     btn.innerHTML = orig0;
-    if (r.status === 429 && r.data && r.data.error === 'limit') { _openRefreshLimitModal(r.data.nextAt, platSuffix); return; }
+    if (isPm) await pmLoadServer();      // 저장된 게시물·프리미엄 지표(공유~성별)를 다시 받아 표의 열에 반영한다
+    if (r.status === 429 && r.data && r.data.error === 'limit') {
+      if (activated) { showToast(`새 영상 ${activated}개를 유튜브에서 읽어 반영했습니다 · 조회수는 오늘 이미 갱신했습니다`); return; }
+      _openRefreshLimitModal(r.data.nextAt, platSuffix); return;
+    }
     if (!r.ok) { alert(r.error || '조회수 갱신에 실패했습니다.'); return; }
     const table = findVisibleVidTable();
     if (pmIsResultTable(table)) pmSetServerRows(r.data.rows, r.data.pub);      // 프리미엄 3.결과: 등록 대기 채널 행이 섞여 있어 표를 다시 그린다
@@ -2229,6 +2320,7 @@ async function refreshViewCounts() {
       if (v.status === 'limited') return `${n}: 오늘 이미 갱신함`;
       return `${n}: ${v.message || v.status}`;
     });
+    if (activated) lines.unshift(`새 영상 ${activated}개 반영`);
     showToast(lines.length ? lines.join(' · ') : '갱신할 영상이 없습니다. 영상 링크를 등록하거나 리포트에 "영상 URL" 열을 넣어 올려주세요.');
     return;
   }

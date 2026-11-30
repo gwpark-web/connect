@@ -7,7 +7,7 @@
 <title>커넥트 스튜디오 — 광고주 플랫폼</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/bebas-neue@5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.css">
-<link href="style.css?v=20261021c" rel="stylesheet">
+<link href="style.css?v=20261130a" rel="stylesheet">
 <script>
   // 이모지 세로 보정값이 폰트마다 달라 Windows(Segoe UI Emoji)만 따로 표시한다
   if (/Win/i.test(navigator.userAgentData?.platform || navigator.platform || '')) {
@@ -2871,13 +2871,13 @@
   </div>
 </div>
 
-<!-- ── 프리미엄 3.결과: 프리미엄 지표 리포트 업로드(CID 기준) ── -->
+<!-- ── 프리미엄 3.결과: 리포트 업로드(채널명·CID 기준 — 영상 링크 + 프리미엄 지표, 11-30 통합) ── -->
 <div class="ncr-overlay" id="pmMetricsModal">
   <div class="ncr-sheet ru-sheet" data-stop="1">
     <div class="ncr-header">
       <div>
-        <span class="ncr-title">프리미엄 지표 업로드</span>
-        <p class="ncr-sub">채널 ID(CID)로 이 캠페인의 채널과 맞춥니다</p>
+        <span class="ncr-title">리포트 업로드</span>
+        <p class="ncr-sub">채널명 또는 채널 ID(CID)로 이 캠페인의 승인 채널과 맞춥니다</p>
       </div>
       <button class="ncr-close" data-fn="closePmMetricsModal">✕</button>
     </div>
@@ -2886,8 +2886,9 @@
         <div class="ru-info-top">
           <div class="ru-info-text">
             <p class="ru-info-title">필요한 열</p>
-            <p class="ru-info-desc"><b>CID</b>(필수) · 공유 · 평균 시청(초) · 국가 · 연령대 · 성별 · 도달(선택)</p>
-            <p class="ru-info-note">국가는 한국·미국처럼 이름이나 KR·US 코드, 성별은 여성·남성(F·M), 연령대는 25-34처럼 적어주세요. 같은 CID는 새 값으로 바뀌고, 파일에 없는 CID의 지표는 그대로 남습니다.</p>
+            <p class="ru-info-desc"><b>채널명</b> 또는 <b>CID</b>(둘 중 하나 필수) · <b>영상 URL</b> · 공유 · 평균 시청(초) · 국가 · 연령대 · 성별</p>
+            <p class="ru-info-desc">업로드일 · 영상 제목 · 영상 길이 · 조회수 · 참여율 · 좋아요 · 댓글 · 유료광고 · #광고는 영상 URL로 유튜브에서 자동으로 읽어 채웁니다(서버 연결 필요). 시청유도 · 광고문구는 검수 값이 들어오면 표시됩니다.</p>
+            <p class="ru-info-note">국가는 한국·미국처럼 이름이나 KR·US 코드, 성별은 여성·남성(F·M), 연령대는 25-34처럼 적어주세요. 같은 채널은 새 값으로 바뀌고, 파일에 없는 채널은 그대로 남습니다. 올린 뒤 [조회수 갱신]을 누르면 아직 못 읽은 영상까지 다시 읽어 반영합니다.</p>
           </div>
           <button class="ru-sample-btn" data-fn="downloadPmMetricsSample">샘플 다운로드(.xlsx)</button>
         </div>
@@ -2895,7 +2896,7 @@
       <div class="ru-drop-zone">
         <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
         <p class="ru-drop-label" id="pmMetricsLabel">엑셀(.xlsx)·CSV 파일을 클릭하여 선택</p>
-        <p class="ru-drop-hint">헤더 행에 "CID"가 있어야 합니다</p>
+        <p class="ru-drop-hint">헤더 행에 "채널명" 또는 "CID"가 있어야 합니다</p>
         <input type="file" accept=".xlsx,.csv" class="ru-file-input" id="pmMetricsFile">
       </div>
       <div class="pm-modal-status" id="pmMetricsStatus" hidden></div>
@@ -2922,7 +2923,7 @@
       <label class="vc-opt"><input type="checkbox" id="vcAdTag" checked><span><b>해시태그</b><em>제목·설명에 #광고·#협찬 같은 해시태그가 있는지 ('#광고' 열)</em></span></label>
       <label class="vc-opt"><input type="checkbox" id="vcCta"><span><b>시청유도</b><em>영상에 시청을 유도하는 표현이 있는지 ('시청유도' 열)</em></span></label>
       <label class="vc-opt"><input type="checkbox" id="vcAdCopy"><span><b>광고문구</b><em>영상에 광고 문구가 들어갔는지 ('광고문구' 열)</em></span></label>
-      <label class="vc-opt" id="vcPremiumRow" style="display:none"><input type="checkbox" id="vcPremium" checked><span><b>프리미엄 지표</b><em>공유·평균 시청·국가·연령대·성별 (표의 지표 열과 프리미엄 지표 탭)</em></span></label>
+      <label class="vc-opt" id="vcPremiumRow" style="display:none"><input type="checkbox" id="vcPremium" checked><span><b>프리미엄 지표</b><em>공유·평균 시청·국가·연령대·성별 (참여 영상 표의 지표 열)</em></span></label>
       <p class="pm-modal-hint">이 캠페인에만 적용됩니다. 광고주 화면에는 [광고주 연동]을 누르면 반영됩니다. 꺼도 값은 그대로 저장되어 있어 다시 켜면 보입니다.</p>
     </div>
     <div class="ncr-footer ru-footer">
@@ -3037,7 +3038,7 @@
 <script src="emailjs.min.js"></script>
 <script src="api.js?v=20261021c"></script>
 <script src="xlsx.js?v=20261021c"></script>
-<script src="channels.js?v=20261021c"></script>
+<script src="channels.js?v=20261130a"></script>
 <!-- ── 짤 회원 사이드패널 ── -->
 <!-- ── 수정 요청 로그 (관리자) ── -->
 <div class="sc-sheet" id="chRevSheet" hidden>
@@ -3381,6 +3382,6 @@
   </div>
 </div>
 
-<script src="site.js?v=20261021c"></script>
+<script src="site.js?v=20261130a"></script>
 </body>
 </html>

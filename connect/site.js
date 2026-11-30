@@ -423,382 +423,80 @@ function showBizFile(input) {
 
 const EJS_SVC  = 'service_zl4kqql';
 const EJS_TPL  = 'template_y1ou73n';
-// 문의자에게 보내는 '접수 확인' 메일 템플릿 ID. EmailJS 대시보드에서 템플릿을 만든 뒤(건우님 승인 항목)
-// 여기 ID만 넣으면 문의·소개서·새 캠페인 성공 시 자동으로 1통 더 보낸다. 비어 있으면 보내지 않는다.
-// 템플릿 변수: to_email(수신자) · to_name · subject · message(접수 내용 요약) · reply_to(담당자 주소는 템플릿에서 지정)
-const EJS_TPL_CONFIRM = '';
-// 전송 실패 시 안내하는 직접 문의 주소. site.html 에 적힌 주소와 같다(실제 주소인지 확인 못 함 — 바뀌면 여기와 site.html 둘 다).
-const CONTACT_EMAIL = 'contact@ai-company.co.kr';
-// 응답 약속 한 줄(사이트·메일 공통 표기). 확인 메일에는 `reply_promise` 변수로 따로 보내므로 템플릿에서 한 번만 쓰면 된다(message 에는 넣지 않음).
-const REPLY_PROMISE = '영업일 기준 1일 내 담당자가 연락드립니다.';
-// 소개서 게이트: 소개서 요청 성공 화면의 [소개서 내려받기] 버튼과 확인 메일 변수 `brochure_url` 에 쓰는 외부 배포본 주소.
-// 비어 있으면 버튼 대신 "담당자가 이메일로 보내드립니다" 안내만 보인다. 값 확정은 건우님(공개 저장소이므로 법률·가격 정보 없는 배포본만, 추측 어려운 파일명).
-const BROCHURE_URL = '';
-
-/* [QUOTE-CALC-BEGIN] 셀프 견적 계산기 — 단가는 여기 한 곳만 고치면 된다(docs/ROADMAP.md 공식 단가, 기획 §3-3 ②).
-   Node 단위 테스트가 이 구간을 그대로 읽어 실행하므로 DOM 을 쓰지 않는다. */
-const QUOTE_PRICING = {
-  MIN_BUDGET: 5000000,     // 최소 집행 금액(원, VAT 별도) — 미만이면 막는다
-  MAX_BUDGET: 50000000,    // 슬라이더 최대
-  STEP: 1000000,           // 슬라이더 단위(100만원)
-  products: {
-    // 주의: 기획 문서엔 '100원/회'로 적혀 있으나 같은 문서의 비례표(50만 회 = 500만원)·ROADMAP 공식 단가·site.html '최소 500,000회'는 10원/회다. 비례표를 따랐다(건우님 확인 항목).
-    views:   { label: '조회수당 캠페인', unit: '회', unitPrice: 10 },             // 10원/회    → 500만원 = 500,000회
-    uploads: { label: '업로드당 캠페인', unit: '개', unitPrice: 25000 },          // 25,000원/개 → 500만원 = 200개
-    premium: { label: '프리미엄 캠페인', unit: '채널', unitPrice: 5000000 / 40, brandUnitPrice: 5000000 / 20 },   // 500만원 = 콘텐츠 40채널 / 브랜드 20채널(소개서 v4.2 기준). 수량 입력·계산은 콘텐츠 기준
-  },
-};
-// 예산(원) → 예상 수량(반올림). 모르는 상품·잘못된 값이면 0
-function quoteQty(productKey, budget) {
-  const p = QUOTE_PRICING.products[productKey]; const b = Number(budget);
-  if (!p || !isFinite(b) || b <= 0) return 0;
-  return Math.round(b / p.unitPrice);
-}
-// 수량 → 필요한 예산(원, 반올림)
-function quoteBudget(productKey, qty) {
-  const p = QUOTE_PRICING.products[productKey]; const q = Number(qty);
-  if (!p || !isFinite(q) || q <= 0) return 0;
-  return Math.round(q * p.unitPrice);
-}
-// 금액 표기: 12,500,000 → "1,250만원"(만원 단위 반올림)
-function quoteWon(budget) {
-  const man = Math.round(Number(budget) / 10000);
-  return man.toLocaleString('ko-KR') + '만원';
-}
-// 문의 폼 예산 라디오 선택: ~1,000만 → iq-b1, ~3,000만 미만 → iq-b2, 3,000만 이상 → iq-b3
-function quoteBudgetRadioId(budget) {
-  const b = Number(budget);
-  if (!isFinite(b) || b <= 0) return '';
-  return b <= 10000000 ? 'iq-b1' : b < 30000000 ? 'iq-b2' : 'iq-b3';
-}
-// 결과 글자: 프리미엄은 버튼을 늘리지 않고 두 유형을 글로 함께 보여 준다(건우님 11-30)
-function quoteQtyText(productKey, qty, budget) {
-  const p = QUOTE_PRICING.products[productKey]; if (!p) return '';
-  if (productKey === 'premium' && p.brandUnitPrice) {
-    const brand = Math.round(Number(budget) / p.brandUnitPrice);
-    return `콘텐츠 약 ${Number(qty).toLocaleString('ko-KR')}채널 · 브랜드 약 ${brand.toLocaleString('ko-KR')}채널`;
-  }
-  return `약 ${Number(qty).toLocaleString('ko-KR')}${p.unit}`;
-}
-/* [QUOTE-CALC-END] */
-
-// ── 폼 공통 도우미 ──────────────────────────────────────────────
-const _isEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(v || '').trim());
-const _getLabelText = id => id ? (document.querySelector(`label[for="${id}"]`)?.textContent?.trim() || '') : '';
-
-// 입력칸 강조(클래스 `is-invalid`, 스타일은 style.css). 입력·체크가 바뀌면 자동으로 풀린다.
-function _markInvalid(el, bad) {
-  if (!el) return;
-  el.classList.toggle('is-invalid', !!bad);
-  if (bad && !el.dataset.invalidBound) {
-    el.dataset.invalidBound = '1';
-    const clear = () => { _markInvalid(el, false); delete el.dataset.invalidBound; };
-    el.addEventListener('input', clear, { once: true });
-    el.addEventListener('change', clear, { once: true });
-  }
-}
-// 동의 체크박스 검증: 체크 안 됐으면 감싸는 .consent-block 을 강조하고 false
-function _consentOk(checkboxId) {
-  const cb = document.getElementById(checkboxId);
-  if (!cb) return true;                    // 마크업이 없으면(옛 화면) 막지 않는다
-  const block = cb.closest('.consent-block') || cb;
-  _markInvalid(block, !cb.checked);   // 체크박스의 change 가 블록으로 버블링되어 자동으로 풀린다
-  return cb.checked;
-}
-const CONSENT_FAIL_TEXT = '개인정보 수집·이용에 동의해 주셔야 접수할 수 있습니다.';
-// 동의 기록 한 줄(메일 본문용): "개인정보 동의: 예 (2026-11-07 14:05)"
-function _consentLine(label, checked) {
-  const d = new Date(); const p = n => String(n).padStart(2, '0');
-  const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  return `${label}: ${checked ? '예' : '아니오'} (${stamp})`;
-}
-
-// 버튼 아래 한 줄 메시지(검증 오류·전송 실패·안내). class `form-msg`, data-kind=error|info — 스타일은 style.css
-function _formMsg(anchorBtn, text, kind) {
-  if (!anchorBtn) { if (text) alert(text); return; }
-  let el = anchorBtn.parentNode.querySelector('.form-msg');
-  if (!text) { if (el) el.remove(); return; }
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'form-msg';
-    el.setAttribute('role', 'alert');
-    anchorBtn.insertAdjacentElement('afterend', el);
-  }
-  el.dataset.kind = kind || 'error';
-  el.textContent = text;
-  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-}
-
-// 전송 중 버튼 잠금(중복 클릭 방지). 끝나면 _formBusy(btn, false)
-function _formBusy(btn, on, label) {
-  if (!btn) return;
-  if (on) { btn.dataset.origLabel = btn.innerHTML; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.innerHTML = label || '전송 중…'; }
-  else { btn.disabled = false; btn.removeAttribute('aria-busy'); if (btn.dataset.origLabel) btn.innerHTML = btn.dataset.origLabel; }
-}
-
-// 성공 화면: 폼(.inq-card)과 버튼을 숨기고 그 자리에 접수 안내를 넣는다(alert 대신). class `inq-card inq-result`, 스타일은 style.css
-// lines: 문자열 또는 { text, muted, id } — id 를 주면 나중에 _formDoneLine 으로 글자를 바꿀 수 있다(확인 메일 결과 반영)
-function _formShowDone(pageId, title, lines, extraHtml) {
-  const page = document.getElementById(pageId);
-  if (!page) return;
-  const card = page.querySelector('.inq-card:not(.inq-result)');
-  const btn = page.querySelector('.inq-submit');   // 성공 화면은 _formReset 이 지우므로 이 시점엔 폼 버튼 하나뿐
-  _formMsg(btn, '');
-  if (card) card.hidden = true;
-  if (btn) btn.hidden = true;
-  let box = page.querySelector('.inq-result');
-  if (!box) {
-    box = document.createElement('div');
-    box.className = 'inq-card inq-result';
-    box.setAttribute('role', 'status');
-    (card || btn).insertAdjacentElement('beforebegin', box);
-  }
-  const line = l => {
-    const o = typeof l === 'string' ? { text: l } : l;
-    return `<p class="inq-result-line${o.muted ? ' inq-result-line--muted' : ''}"${o.id ? ` data-line="${escHtml(o.id)}"` : ''}>${escHtml(o.text)}</p>`;
-  };
-  box.innerHTML =
-    `<div class="inq-result-icon" aria-hidden="true"></div>` +
-    `<div class="inq-result-title">${escHtml(title)}</div>` +
-    lines.filter(Boolean).map(line).join('') +
-    (extraHtml || '') +
-    `<div class="inq-result-actions">` +
-      `<button class="inq-submit" data-fn="goTo" data-args="p1">처음으로</button>` +
-      `<button class="inq-submit inq-submit--ghost" data-fn="_formReset" data-args="${pageId}">다시 작성</button>` +
-    `</div>`;
-  box.hidden = false;
-  box.scrollIntoView({ block: 'start', behavior: 'smooth' });
-}
-// 성공 화면의 특정 줄(data-line=id) 글자를 바꾼다(없으면 무시)
-function _formDoneLine(pageId, id, text) {
-  const el = document.querySelector(`#${pageId} .inq-result [data-line="${id}"]`);
-  if (el) el.textContent = text;
-}
-// 확인 메일 줄: 템플릿이 켜져 있을 때만 보이고, 발송 결과(false)면 안내 문구로 바꾼다(마케팅 문안 4·5절)
-const CONFIRM_SENT_TEXT = '접수 확인 메일을 보내드렸습니다. 보이지 않으면 스팸함을 확인해 주세요.';
-const CONFIRM_FAIL_TEXT = '접수는 완료되었습니다. 확인 메일은 전송되지 않았지만 담당자가 직접 연락드립니다.';
-function _confirmLine() { return EJS_TPL_CONFIRM ? { text: CONFIRM_SENT_TEXT, muted: true, id: 'confirm' } : null; }
-function _applyConfirmResult(pageId, promise) {
-  if (!EJS_TPL_CONFIRM) return;
-  promise.then(ok => { if (!ok) _formDoneLine(pageId, 'confirm', CONFIRM_FAIL_TEXT); });
-}
-// 성공 화면을 닫고 폼을 다시 보인다(입력값은 비운다)
-function _formReset(pageId) {
-  const page = document.getElementById(pageId);
-  if (!page) return;
-  const box = page.querySelector('.inq-result'); if (box) box.remove();
-  page.querySelectorAll('.inq-card, .inq-submit').forEach(el => { el.hidden = false; });
-  page.querySelectorAll('input[type="text"], input[type="email"], input[type="tel"], textarea').forEach(el => { el.value = ''; _markInvalid(el, false); });
-  page.querySelectorAll('input[type="checkbox"], input[type="radio"]').forEach(el => { el.checked = false; });
-  page.querySelectorAll('.consent-block').forEach(el => _markInvalid(el, false));
-  page.querySelectorAll('details.consent-details').forEach(el => { el.open = false; });
-  if (pageId === 'p3') quoteClearContext();
-}
-
-// 담당자 메일 1통(기존 템플릿). 키 이름은 템플릿 변수명을 모르는 상태라 subject/body/message/from_name/reply_to 를 전부 보낸다.
-function _sendStaffMail(subject, body, fromName, replyTo) {
-  return emailjs.send(EJS_SVC, EJS_TPL, { subject, body, message: body, from_name: fromName, reply_to: replyTo || '' });
-}
-// 문의자 확인 메일 — 템플릿 ID(EJS_TPL_CONFIRM)가 비어 있으면 아무것도 하지 않는다. 실패해도 접수는 성공으로 본다.
-// 템플릿 변수(마케팅 문안 0절 매핑): to_email · to_name · subject · message(=body, 접수 내용) · company · campaign · brochure_url · reply_promise · contact_email
-// REPLY_PROMISE 는 message 에 덧붙이지 않는다(템플릿 본문에 이미 같은 문장이 있어 중복) — 필요하면 {{reply_promise}} 변수로 쓴다.
-function _sendConfirmMail(toEmail, toName, subject, summary, extra) {
-  if (!EJS_TPL_CONFIRM || !_isEmail(toEmail)) return Promise.resolve(false);
-  const vars = Object.assign({
-    to_email: toEmail, to_name: toName || toEmail, subject,
-    message: summary, body: summary,
-    company: '', campaign: '', brochure_url: '',
-    reply_promise: REPLY_PROMISE, contact_email: CONTACT_EMAIL,
-  }, extra || {});
-  return emailjs.send(EJS_SVC, EJS_TPL_CONFIRM, vars)
-    .then(() => true).catch(e => { console.warn('[confirm mail]', e); return false; });
-}
-const _failText = () => `전송에 실패했습니다. 잠시 후 다시 시도해 주세요. 계속 실패하면 ${CONTACT_EMAIL} 로 직접 보내 주시면 같은 순서로 처리해 드립니다.`;
 
 // ── BROCHURE SUBMIT ──
 function submitBrochure() {
-  const companyEl = document.getElementById('br-company');
-  const emailEl = document.getElementById('br-email');
-  const btn = document.querySelector('#p-brochure .inq-submit');
-  if (btn && btn.disabled) return;
-  const company = companyEl.value.trim();
-  const email = emailEl.value.trim();
+  const company = document.getElementById('br-company').value.trim() || '(미입력)';
+  const email   = document.getElementById('br-email').value.trim()   || '(미입력)';
 
-  const problems = [];
-  _markInvalid(companyEl, !company); if (!company) problems.push('회사명 / 브랜드명');
-  _markInvalid(emailEl, !_isEmail(email)); if (!_isEmail(email)) problems.push(email ? '이메일 형식' : '이메일');
-  const agreed = _consentOk('br-agree');
-  if (problems.length) { _formMsg(btn, `${problems.join(' · ')}을(를) 확인해 주세요.` + (agreed ? '' : `\n${CONSENT_FAIL_TEXT}`)); return; }
-  if (!agreed) { _formMsg(btn, CONSENT_FAIL_TEXT); return; }
-  _formMsg(btn, '');
-
+  const getLabelText = id => document.querySelector(`label[for="${id}"]`)?.textContent?.trim() || '';
   const cats = ['br-c1','br-c2','br-c3','br-c4','br-c5','br-c6','br-c7','br-c8']
     .filter(id => document.getElementById(id)?.checked)
-    .map(_getLabelText).join(', ') || '(선택 없음)';
-  const marketing = !!document.getElementById('br-marketing')?.checked;
+    .map(getLabelText).join(', ') || '(선택 없음)';
+
+  // EmailJS는 send()에 넘긴 키 이름이 템플릿 안의 {{변수}}와 "똑같아야" 내용이 채워진다.
+  // 템플릿 쪽 변수명을 모르는 상태라 자주 쓰이는 이름(subject/body, message, from_name,
+  // reply_to)을 전부 같이 보낸다 — 템플릿이 쓰지 않는 키는 그냥 무시되니 더 보낸다고 문제되지 않는다.
   const brochureBody =
     `회사명 / 브랜드명 : ${company}\n` +
     `이메일            : ${email}\n` +
-    `카테고리          : ${cats}\n` +
-    `${_consentLine('개인정보 동의', true)}\n` +
-    `${_consentLine('마케팅 수신 동의', marketing)}`;
-
-  _formBusy(btn, true);
-  _sendStaffMail(`[커넥트 스튜디오] 상품소개서 요청 - ${company}`, brochureBody, company, email)
-    .then(() => {
-      // 소개서 게이트(기획 §3-3 ①-2): 배포본 주소가 있으면 [소개서 내려받기] 버튼 + 확인 메일에 같은 링크
-      const gate = !!BROCHURE_URL;
-      const confirm = _sendConfirmMail(email, `${company} 담당자`,
-        gate ? '[커넥트 스튜디오] 요청하신 상품소개서를 보내드립니다' : '[커넥트 스튜디오] 상품소개서 요청이 접수되었습니다',
-        brochureBody, { company, brochure_url: BROCHURE_URL });
-      const lines = gate
-        ? [EJS_TPL_CONFIRM ? `아래 버튼으로 바로 보실 수 있고, 같은 링크를 ${email} 로도 보내드렸습니다.` : '아래 버튼으로 바로 보실 수 있습니다.']
-        : [`영업일 기준 1일 내 담당자가 ${email} 로 소개서를 보내드립니다.`];
-      const cta = gate
-        ? `<a class="inq-submit inq-result-cta" href="${escHtml(BROCHURE_URL)}" target="_blank" rel="noopener">소개서 내려받기</a>` +
-          `<p class="inq-result-line">소개서를 보신 뒤 궁금한 점은 영업일 기준 1일 내 답변드립니다.</p>`
-        : '';
-      _formShowDone('p-brochure', '소개서 요청이 접수되었습니다', lines.concat([_confirmLine()]), cta);
-      _applyConfirmResult('p-brochure', confirm);
-    })
-    .catch(() => _formMsg(btn, _failText()))
-    .finally(() => _formBusy(btn, false));
+    `카테고리          : ${cats}`;
+  emailjs.send(EJS_SVC, EJS_TPL, {
+    subject: `[커넥트 스튜디오] 상품소개서 요청 - ${company}`,
+    body: brochureBody,
+    message: brochureBody,
+    from_name: company,
+    reply_to: email,
+  }).then(() => {
+    alert('요청이 접수되었습니다.\n입력하신 이메일로 소개서를 발송해드립니다.');
+    goTo('p1');
+  }).catch(() => {
+    alert('전송 중 오류가 발생했습니다. 다시 시도해주세요.');
+  });
 }
 
 // ── INQUIRY SUBMIT ──
 function submitInquiry() {
-  const companyEl = document.getElementById('iq-company');
-  const nameEl = document.getElementById('iq-name');
-  const phoneEl = document.getElementById('iq-phone');
-  const emailEl = document.getElementById('iq-email');
-  const btn = document.querySelector('#p3 .inq-submit');
-  if (btn && btn.disabled) return;
-  const company = companyEl.value.trim();
-  const name = nameEl.value.trim();
-  const phone = phoneEl.value.trim();
-  const email = emailEl.value.trim();
+  const company  = document.getElementById('iq-company').value.trim() || '(미입력)';
+  const name     = document.getElementById('iq-name').value.trim()    || '(미입력)';
+  const phone    = document.getElementById('iq-phone').value.trim()   || '(미입력)';
+  const email    = document.getElementById('iq-email').value.trim()   || '(미입력)';
 
-  const catIds = ['iq-c1','iq-c2','iq-c3','iq-c4','iq-c5','iq-c6','iq-c7','iq-c8'].filter(id => document.getElementById(id)?.checked);
-  const platIds = ['iq-yt','iq-ig','iq-tt'].filter(id => document.getElementById(id)?.checked);
+  const getLabelText = id => document.querySelector(`label[for="${id}"]`)?.textContent?.trim() || '';
+  const cats = ['iq-c1','iq-c2','iq-c3','iq-c4','iq-c5','iq-c6','iq-c7','iq-c8']
+    .filter(id => document.getElementById(id)?.checked)
+    .map(getLabelText).join(', ') || '(선택 없음)';
+  const platforms = ['iq-yt','iq-ig','iq-tt']
+    .filter(id => document.getElementById(id)?.checked)
+    .map(getLabelText).join(', ') || '(선택 없음)';
+  const budget = getLabelText(document.querySelector('[name="iq-budget"]:checked')?.id) || '(선택 없음)';
+  const timing = getLabelText(document.querySelector('[name="iq-timing"]:checked')?.id) || '(선택 없음)';
 
-  // 필수: 회사명·담당자명·이메일(형식) + 문의 내용(카테고리 또는 플랫폼 중 하나 이상). 연락처는 선택
-  const problems = [];
-  _markInvalid(companyEl, !company); if (!company) problems.push('회사명 / 브랜드명');
-  _markInvalid(nameEl, !name); if (!name) problems.push('담당자명');
-  _markInvalid(emailEl, !_isEmail(email)); if (!_isEmail(email)) problems.push(email ? '이메일 형식' : '이메일');
-  if (!catIds.length && !platIds.length) problems.push('문의 내용(광고 카테고리 또는 집행 플랫폼 1개 이상)');
-  const agreed = _consentOk('iq-agree');
-  if (problems.length) { _formMsg(btn, `${problems.join(' · ')}을(를) 확인해 주세요.` + (agreed ? '' : `\n${CONSENT_FAIL_TEXT}`)); return; }
-  if (!agreed) { _formMsg(btn, CONSENT_FAIL_TEXT); return; }
-  _formMsg(btn, '');
-
-  const cats = catIds.map(_getLabelText).join(', ') || '(선택 없음)';
-  const platforms = platIds.map(_getLabelText).join(', ') || '(선택 없음)';
-  const budget = _getLabelText(document.querySelector('[name="iq-budget"]:checked')?.id) || '(선택 없음)';
-  const timing = _getLabelText(document.querySelector('[name="iq-timing"]:checked')?.id) || '(선택 없음)';
-  const quote = quoteContextLine();   // 견적 계산기에서 넘어온 조건(없으면 빈 문자열)
-
+  // EmailJS는 send()에 넘긴 키 이름이 템플릿 안의 {{변수}}와 "똑같아야" 내용이 채워진다.
+  // 템플릿 쪽 변수명을 모르는 상태라 자주 쓰이는 이름(subject/body, message, from_name,
+  // reply_to)을 전부 같이 보낸다 — 템플릿이 쓰지 않는 키는 그냥 무시되니 더 보낸다고 문제되지 않는다.
   const inquiryBody =
     `회사명 / 브랜드명 : ${company}\n` +
     `담당자명          : ${name}\n` +
-    `연락처            : ${phone || '(미입력)'}\n` +
+    `연락처            : ${phone}\n` +
     `이메일            : ${email}\n\n` +
     `광고 카테고리     : ${cats}\n` +
     `집행 플랫폼       : ${platforms}\n` +
     `예산 규모         : ${budget}\n` +
-    `희망 라이브 시기  : ${timing}\n` +
-    (quote ? `희망 상품(계산기) : ${quote}\n` : '') +
-    `${_consentLine('개인정보 동의', true)}`;
-
-  _formBusy(btn, true);
-  _sendStaffMail(`[커넥트 스튜디오] 캠페인 문의 - ${company}`, inquiryBody, company, email)
-    .then(() => {
-      const confirm = _sendConfirmMail(email, name, '[커넥트 스튜디오] 문의가 접수되었습니다', inquiryBody, { company });
-      _formShowDone('p3', '문의가 접수되었습니다',
-        [`${company} · ${name} 님의 문의를 받았습니다.`, `영업일 기준 1일 내 담당자가 ${email} 로 연락드립니다.`, _confirmLine()]);
-      _applyConfirmResult('p3', confirm);
-      quoteClearContext();
-    })
-    .catch(() => _formMsg(btn, _failText()))
-    .finally(() => _formBusy(btn, false));
-}
-
-// ── 셀프 견적 계산기 화면(상품 섹션 아래 #p0-quote). 계산은 위 [QUOTE-CALC] 함수만 쓴다 ──
-const _quoteState = { product: 'views', budget: QUOTE_PRICING.MIN_BUDGET, qty: 0, empty: false };
-let _quoteCtx = null;   // [이 조건으로 문의하기] 로 문의 폼에 넘긴 조건(메일 본문 한 줄). 전송·다시 작성 때 비운다
-function quoteRender(from) {
-  const s = _quoteState; const P = QUOTE_PRICING; const p = P.products[s.product];
-  const g = id => document.getElementById(id);
-  const budgetEl = g('quote-budget'), qtyEl = g('quote-qty');
-  if (!budgetEl || !qtyEl || !p) return;
-  if (from !== 'budget') budgetEl.value = Math.min(P.MAX_BUDGET, Math.max(P.MIN_BUDGET, Math.round(s.budget / P.STEP) * P.STEP));
-  if (from !== 'qty') qtyEl.value = s.qty ? String(s.qty) : '';
-  const below = !s.empty && s.budget < P.MIN_BUDGET;
-  g('quote-budget-out').textContent = s.empty ? '—' : quoteWon(s.budget);
-  g('quote-unit').textContent = p.unit;
-  g('quote-result').textContent = (s.empty || below) ? '—' : quoteQtyText(s.product, s.qty, s.budget);
-  g('quote-result-sub').textContent = s.empty ? `${p.label} · 예산 또는 목표 수량을 입력해 주세요 (VAT 별도)` : `예산 ${quoteWon(s.budget)} · ${p.label} (VAT 별도)`;
-  const msg = g('quote-msg');
-  msg.hidden = !below;
-  msg.textContent = below ? `최소 집행 금액은 500만원입니다. (${p.label} 기준 ${quoteQtyText(s.product, quoteQty(s.product, P.MIN_BUDGET), P.MIN_BUDGET)} 이상)` : '';
-  document.querySelectorAll('#quote-products .p0-quote-prod').forEach(b => {
-    const on = b.dataset.args === s.product;
-    b.classList.toggle('is-selected', on); b.setAttribute('aria-checked', on ? 'true' : 'false');
+    `희망 라이브 시기  : ${timing}`;
+  emailjs.send(EJS_SVC, EJS_TPL, {
+    subject: `[커넥트 스튜디오] 캠페인 문의 - ${company}`,
+    body: inquiryBody,
+    message: inquiryBody,
+    from_name: company,
+    reply_to: email,
+  }).then(() => {
+    alert('문의가 접수되었습니다.\n영업일 기준 1일 내 담당자가 연락드립니다.');
+    goTo('p1');
+  }).catch(() => {
+    alert('전송 중 오류가 발생했습니다. 다시 시도해주세요.');
   });
 }
-function quoteSetProduct(key) {
-  if (!QUOTE_PRICING.products[key]) return;
-  _quoteState.product = key;
-  if (!_quoteState.empty) _quoteState.qty = quoteQty(key, _quoteState.budget);
-  quoteRender('product');
-}
-function quoteSetBudget(budget) {
-  _quoteState.empty = false;
-  _quoteState.budget = Number(budget) || 0;
-  _quoteState.qty = quoteQty(_quoteState.product, _quoteState.budget);
-  quoteRender('budget');
-}
-function quoteSetQty(raw) {
-  const q = Math.max(0, Math.floor(Number(String(raw).replace(/[^\d]/g, '')) || 0));
-  _quoteState.empty = !q;
-  _quoteState.qty = q;
-  _quoteState.budget = q ? quoteBudget(_quoteState.product, q) : _quoteState.budget;
-  quoteRender('qty');
-}
-// [이 조건으로 문의하기] → 문의 폼으로 이동, 예산 라디오 자동 선택, 조건은 메일 본문에 한 줄로
-function quoteInquire() {
-  const s = _quoteState; const p = QUOTE_PRICING.products[s.product];
-  if (!p) return;
-  if (s.empty || s.budget < QUOTE_PRICING.MIN_BUDGET) {
-    if (s.empty) quoteSetBudget(QUOTE_PRICING.MIN_BUDGET);
-    else { quoteRender(); const m = document.getElementById('quote-msg'); if (m) m.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
-  }
-  _quoteCtx = { label: p.label, budget: s.budget, qty: s.qty, unit: p.unit, product: s.product };
-  goTo('p3');
-  const radio = document.getElementById(quoteBudgetRadioId(s.budget));
-  if (radio) radio.checked = true;
-  _formMsg(document.querySelector('#p3 .inq-submit'), `견적 계산기 조건을 함께 보냅니다: ${quoteContextLine()}`, 'info');
-}
-function quoteContextLine() {
-  const c = _quoteCtx; if (!c) return '';
-  return `${c.label} · 예산 ${quoteWon(c.budget)} · ${quoteQtyText(c.product, c.qty, c.budget)} (예상치, VAT 별도)`;
-}
-function quoteClearContext() { _quoteCtx = null; }
-(function quoteInit() {
-  const budgetEl = document.getElementById('quote-budget'), qtyEl = document.getElementById('quote-qty');
-  if (!budgetEl || !qtyEl) return;
-  budgetEl.min = QUOTE_PRICING.MIN_BUDGET; budgetEl.max = QUOTE_PRICING.MAX_BUDGET; budgetEl.step = QUOTE_PRICING.STEP;
-  budgetEl.addEventListener('input', () => quoteSetBudget(budgetEl.value));
-  qtyEl.addEventListener('input', () => quoteSetQty(qtyEl.value));
-  qtyEl.addEventListener('blur', () => { if (_quoteState.empty) quoteSetBudget(QUOTE_PRICING.MIN_BUDGET); });
-  quoteSetBudget(QUOTE_PRICING.MIN_BUDGET);
-})();
-// 소개서 게이트가 켜지면(BROCHURE_URL 있음) 소개서 폼 머리글도 게이트 문구로(마케팅 문안 6절)
-(function brochureHeaderInit() {
-  if (!BROCHURE_URL) return;
-  const p = document.querySelector('#p-brochure .inq-header p');
-  if (p) p.textContent = '정보를 입력해 주시면 소개서를 바로 열어 보실 수 있고, 같은 링크를 이메일로도 보내드립니다.';
-})();
 
 /* [SEC-STRUCTURE] 구조 섹션 카드 슬라이드 토글 */
 function setCardSlide(cardId, slideIdx) {
@@ -813,81 +511,8 @@ function setCardSlide(cardId, slideIdx) {
 
 // ── 새 캠페인 요청 모달 ──
 function openNewCampaignModal() {
-  ncrSwitchTab('campaign');   // 열 때마다 '새 캠페인 요청' 탭으로 시작
   document.getElementById('newCampaignModal').classList.add('open');
   document.body.style.overflow = 'hidden';
-}
-
-// 팝업 상단 탭(새 캠페인 요청 / 문의하기) 전환 — 패널·하단 버튼은 data-ncr-pane 으로 묶여 있다
-const NCR_TAB_HEAD = {
-  inquiry: { title: '문의하기', sub: '궁금한 점을 남겨 주시면 담당자가 확인 후 회신드립니다' },
-};
-function ncrSwitchTab(tab) {
-  const modal = document.getElementById('newCampaignModal');
-  if (!modal) return;
-  const titleEl = document.getElementById('ncrTitle');
-  const subEl = document.getElementById('ncrSub');
-  // 새 캠페인 요청 탭의 제목·부제는 마크업 원문을 처음 한 번 저장해 두고 되돌린다(문구를 JS 에 중복하지 않음)
-  if (titleEl && !titleEl.dataset.orig) titleEl.dataset.orig = titleEl.textContent;
-  if (subEl && !subEl.dataset.orig) subEl.dataset.orig = subEl.textContent;
-  const t = tab === 'inquiry' ? 'inquiry' : 'campaign';
-  modal.querySelectorAll('.ncr-tab').forEach(b => {
-    const on = b.dataset.args === t;
-    b.classList.toggle('selected', on);
-    b.setAttribute('aria-selected', on ? 'true' : 'false');
-  });
-  modal.querySelectorAll('[data-ncr-pane]').forEach(el => { el.hidden = el.dataset.ncrPane !== t; });
-  const head = NCR_TAB_HEAD[t];
-  if (titleEl) titleEl.textContent = head ? head.title : titleEl.dataset.orig;
-  if (subEl) subEl.textContent = head ? head.sub : subEl.dataset.orig;
-}
-
-// 문의하기 탭 전송 — submitNewCampaign 과 같은 방식(EmailJS 담당자 메일 + 확인 메일, 로그인 이메일을 reply_to)
-function submitAdvInquiry() {
-  const submitBtn = document.getElementById('ncrqSubmit');
-  if (submitBtn && submitBtn.disabled) return;
-  const typeEl = document.getElementById('ncrq-type');
-  const titleEl = document.getElementById('ncrq-title');
-  const bodyEl = document.getElementById('ncrq-body');
-  const type = typeEl ? typeEl.value : '';
-  const title = titleEl.value.trim();
-  const content = bodyEl.value.trim();
-
-  titleEl.classList.toggle('error', !title);
-  bodyEl.classList.toggle('error', !content);
-  const agreed = _consentOk('ncrq-agree');
-  if (!title || !content) { _formMsg(submitBtn, '필수 항목(제목·내용)을 확인해 주세요.' + (agreed ? '' : `\n${CONSENT_FAIL_TEXT}`)); return; }
-  if (!agreed) { _formMsg(submitBtn, CONSENT_FAIL_TEXT); return; }
-  _formMsg(submitBtn, '');
-
-  const inquiryBody =
-    `문의 유형         : ${type || '(미선택)'}\n` +
-    `제목              : ${title}\n` +
-    `내용              :\n${content}\n` +
-    `${_consentLine('개인정보 동의', true)}`;
-
-  const user = (typeof Api !== 'undefined' && Api.user && Api.user()) || null;
-  const replyTo = user && _isEmail(user.email) ? user.email : '';
-  const fromName = (user && (user.brand || user.name)) || title;
-  const fullBody = (user ? `문의 계정          : ${user.email}${user.brand ? ' (' + user.brand + ')' : ''}\n` : '') + inquiryBody;
-
-  _formBusy(submitBtn, true);
-  _sendStaffMail(`[커넥트 스튜디오] 광고주 문의 - ${title}`, fullBody, fromName, replyTo).then(() => {
-    _sendConfirmMail(replyTo, fromName, `[커넥트 스튜디오] 문의가 접수되었습니다 — ${title}`, inquiryBody,
-      { company: (user && user.brand) || '' });
-    closeNewCampaignModal();
-    // 같은 내용이 다시 전송되지 않도록 입력을 비운다
-    if (typeEl) typeEl.value = '';
-    titleEl.value = ''; bodyEl.value = '';
-    titleEl.classList.remove('error'); bodyEl.classList.remove('error');
-    const agree = document.getElementById('ncrq-agree'); if (agree) { agree.checked = false; _markInvalid(agree.closest('.consent-block'), false); }
-    const toast = document.getElementById('ncrqToast');
-    if (toast) { toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3500); }
-  }).catch(() => {
-    alert(_failText());
-  }).finally(() => {
-    _formBusy(submitBtn, false);
-  });
 }
 
 function closeNewCampaignModal() {
@@ -913,15 +538,10 @@ function submitNewCampaign() {
   const platformBtns = [...document.querySelectorAll('#ncr-platforms .ncr-plat-btn.selected')];
   const platforms = platformBtns.map(b => b.dataset.args);
 
-  const submitBtn = document.querySelector('#newCampaignModal .ncr-submit:not(.ncr-cancel)');
-  if (submitBtn && submitBtn.disabled) return;
   document.getElementById('ncr-name').classList.toggle('error', !name);
   document.getElementById('ncr-products').classList.toggle('error', !product);
   document.getElementById('ncr-platforms').classList.toggle('error', platforms.length === 0);
-  const agreed = _consentOk('ncr-agree');
-  if (!name || !product || platforms.length === 0) { _formMsg(submitBtn, '필수 항목(캠페인명·희망 상품·집행 플랫폼)을 확인해 주세요.' + (agreed ? '' : `\n${CONSENT_FAIL_TEXT}`)); return; }
-  if (!agreed) { _formMsg(submitBtn, CONSENT_FAIL_TEXT); return; }
-  _formMsg(submitBtn, '');
+  if (!name || !product || platforms.length === 0) return;
 
   const flexible = document.getElementById('ncr-flexible').checked;
   const goal = document.getElementById('ncr-goal').value.trim();
@@ -938,33 +558,30 @@ function submitNewCampaign() {
     `집행 플랫폼       : ${platformLabel}\n` +
     `목표              : ${goal || '(미입력)'}\n` +
     `희망 시작일       : ${date}\n` +
-    `메모              : ${memo || '(없음)'}\n` +
-    `${_consentLine('개인정보 동의', true)}`;
+    `메모              : ${memo || '(없음)'}`;
 
-  // 로그인한 광고주 계정이 있으면 그 이메일로 답장할 수 있게 reply_to 에 넣는다(데모 모드면 빈 값)
-  const user = (typeof Api !== 'undefined' && Api.user && Api.user()) || null;
-  const replyTo = user && _isEmail(user.email) ? user.email : '';
-  const fromName = (user && (user.brand || user.name)) || name;
-  const fullBody = (user ? `요청 계정          : ${user.email}${user.brand ? ' (' + user.brand + ')' : ''}\n` : '') + requestBody;
-
-  _formBusy(submitBtn, true);
-  _sendStaffMail(`[커넥트 스튜디오] 새 캠페인 요청 - ${name}`, fullBody, fromName, replyTo).then(() => {
-    _sendConfirmMail(replyTo, fromName, `[커넥트 스튜디오] 새 캠페인 요청이 접수되었습니다 — ${name}`, requestBody,
-      { company: (user && user.brand) || '', campaign: name });
+  const submitBtn = document.querySelector('#newCampaignModal .ncr-submit');
+  if (submitBtn) submitBtn.disabled = true;
+  emailjs.send(EJS_SVC, EJS_TPL, {
+    subject: `[커넥트 스튜디오] 새 캠페인 요청 - ${name}`,
+    body: requestBody,
+    message: requestBody,
+    from_name: name,
+    reply_to: '',
+  }).then(() => {
     closeNewCampaignModal();
     // 같은 내용이 다시 전송되지 않도록 입력을 비운다
     ['ncr-name', 'ncr-goal', 'ncr-date', 'ncr-memo'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     document.getElementById('ncr-flexible').checked = false;
-    const agree = document.getElementById('ncr-agree'); if (agree) { agree.checked = false; _markInvalid(agree.closest('.consent-block'), false); }
     document.getElementById('ncr-date').disabled = false;
     document.querySelectorAll('#ncr-products .ncr-prod-btn.selected, #ncr-platforms .ncr-plat-btn.selected').forEach(b => b.classList.remove('selected'));
     const toast = document.getElementById('ncrToast');
     toast.classList.add('show');
     setTimeout(() => toast.classList.remove('show'), 3500);
   }).catch(() => {
-    alert(_failText());
+    alert('전송 중 오류가 발생했습니다. 다시 시도해주세요.');
   }).finally(() => {
-    _formBusy(submitBtn, false);
+    if (submitBtn) submitBtn.disabled = false;
   });
 }
 
@@ -1076,50 +693,23 @@ function submitTaxRequest() {
     localStorage.setItem(_TAX_STORE_KEY, JSON.stringify({ email, bizNum, address, item }));
   }
 
-  // 담당자에게 메일로 보낸다 — 문의 폼과 같은 EmailJS 서비스·템플릿을 재사용하고, 본문 머리말로 구분한다.
-  // 첨부 파일은 보내지 않고 파일 이름만 적는다(EmailJS 무료 플랜 첨부 불가 — 일반 지식, 확인 못 함).
-  const fileEl = document.getElementById('taxFileInput');
-  const fileName = (fileEl && fileEl.files && fileEl.files[0]) ? fileEl.files[0].name : '(없음)';
-  const user = (typeof Api !== 'undefined' && Api.user && Api.user()) || null;
-  const campaignName = (() => {
-    const b = _taxBtnId && document.getElementById(_taxBtnId);
-    const head = b && b.closest('.cd-header');
-    const page = b && b.closest('.page-wrapper');
-    const nameEl = (head || page || document).querySelector('.cd-name');
-    return ((nameEl && nameEl.textContent) || '').trim() || '(화면에서 확인)';
-  })();
-  const taxBody =
-    `[세금계산서 요청]\n` +
-    `캠페인            : ${campaignName}\n` +
-    `요청 계정         : ${user ? user.email + (user.brand ? ' (' + user.brand + ')' : '') : '(데모/미로그인)'}\n\n` +
-    `발행 금액         : ${amount}\n` +
-    `수신 이메일       : ${email}\n` +
-    `사업자등록번호    : ${bizNum}\n` +
-    `사업장 주소       : ${address}\n` +
-    `품목              : ${item}\n` +
-    `사업자등록증 파일 : ${fileName}\n` +
-    `메모              : ${note || '(없음)'}`;
+  // TODO: 전송 로직 연결 (EmailJS 또는 백엔드 API)
+  console.log('[세금계산서 요청]', { amount, email, bizNum, address, item, note, btnId: _taxBtnId });
 
-  const submitBtn = document.querySelector('#taxModal .ncr-submit:not(.ncr-cancel)');
-  if (submitBtn && submitBtn.disabled) return;
-  _formBusy(submitBtn, true, '요청 중…');
-  _sendStaffMail(`[세금계산서 요청] ${campaignName} - ${amount}`, taxBody, (user && (user.brand || user.name)) || email, email)
-    .then(() => {
-      closeTaxModal();
-      if (_taxBtnId) {
-        const btn = document.getElementById(_taxBtnId);
-        if (btn) {
-          btn.textContent = '✓ 요청됨';
-          btn.disabled = true;
-          btn.classList.add('cd-btn-tax--done');
-        }
-      }
-      const toast = document.getElementById('taxToast');
-      toast.classList.add('show');
-      setTimeout(() => toast.classList.remove('show'), 3500);
-    })
-    .catch(() => alert(_failText()))
-    .finally(() => _formBusy(submitBtn, false));
+  closeTaxModal();
+
+  if (_taxBtnId) {
+    const btn = document.getElementById(_taxBtnId);
+    if (btn) {
+      btn.textContent = '✓ 요청됨';
+      btn.disabled = true;
+      btn.classList.add('cd-btn-tax--done');
+    }
+  }
+
+  const toast = document.getElementById('taxToast');
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 3500);
 }
 
 // 사업자등록번호 자동 하이픈
@@ -1136,46 +726,45 @@ document.getElementById('taxFileInput')?.addEventListener('change', function() {
 });
 
 // ── 스탯 상세 팝업 ──
-// 샘플 데이터(가상 이름). 채널명은 site.html 참여 영상 표와 같은 '채널 ○○' 규칙, 작품은 '영화 A'(docs/design/2026-11-07_사이트_카피_적용기록.md 2-1 매핑)
 const _STAT_DATA = {
   views: [
-    { avatar:'다', bg:'#fff0e8', fg:'#e05000', name:'채널 다라',    subs:'292K',  val:97376, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'자', bg:'#e8f0ff', fg:'#3050d0', name:'채널 자차',    subs:'450K',  val:82140, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'카', bg:'#f0e8ff', fg:'#7030a0', name:'채널 카타',    subs:'380K',  val:74850, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'사', bg:'#eae8f0', fg:'#5e3ea0', name:'채널 사아',    subs:'10.6K', val:18434, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'아', bg:'#e8f0f0', fg:'#2a7070', name:'채널 아자',    subs:'1.4M',  val:5950,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'마', bg:'#eaf0e8', fg:'#3a7d44', name:'채널 마바',    subs:'210K',  val:2441,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'파', bg:'#f0f0e8', fg:'#806020', name:'채널 파하',    subs:'87K',   val:1893,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'가', bg:'#e8eaf0', fg:'#666',    name:'채널 가나',    subs:'367',   val:1424,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'거', bg:'#ffe8e8', fg:'#c03030', name:'채널 거너',    subs:'52K',   val:1203,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'더', bg:'#e8fff0', fg:'#208050', name:'채널 더러',    subs:'43K',   val:980,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'하', bg:'#fff0e8', fg:'#e05000', name:'하봄',         subs:'292K',  val:97376, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'무', bg:'#e8f0ff', fg:'#3050d0', name:'무비랩',       subs:'450K',  val:82140, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'시', bg:'#f0e8ff', fg:'#7030a0', name:'시네마틱',     subs:'380K',  val:74850, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'예', bg:'#eae8f0', fg:'#5e3ea0', name:'예고공식',     subs:'10.6K', val:18434, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'포', bg:'#e8f0f0', fg:'#2a7070', name:'포브스튜디오', subs:'1.4M',  val:5950,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'하', bg:'#eaf0e8', fg:'#3a7d44', name:'하씨네 CINE',  subs:'210K',  val:2441,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'무', bg:'#f0f0e8', fg:'#806020', name:'무비플렉스',   subs:'87K',   val:1893,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'N',  bg:'#e8eaf0', fg:'#666',    name:'NOT NORMAL',   subs:'367',   val:1424,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'리', bg:'#ffe8e8', fg:'#c03030', name:'리뷰엔진',     subs:'52K',   val:1203,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'필', bg:'#e8fff0', fg:'#208050', name:'필름노트',     subs:'43K',   val:980,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
   ],
   likes: [
-    { avatar:'다', bg:'#fff0e8', fg:'#e05000', name:'채널 다라',    subs:'292K',  val:1740, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'사', bg:'#eae8f0', fg:'#5e3ea0', name:'채널 사아',    subs:'10.6K', val:215,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'카', bg:'#f0e8ff', fg:'#7030a0', name:'채널 카타',    subs:'380K',  val:198,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'자', bg:'#e8f0ff', fg:'#3050d0', name:'채널 자차',    subs:'450K',  val:187,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'마', bg:'#eaf0e8', fg:'#3a7d44', name:'채널 마바',    subs:'210K',  val:24,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'아', bg:'#e8f0f0', fg:'#2a7070', name:'채널 아자',    subs:'1.4M',  val:21,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'거', bg:'#ffe8e8', fg:'#c03030', name:'채널 거너',    subs:'52K',   val:18,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'파', bg:'#f0f0e8', fg:'#806020', name:'채널 파하',    subs:'87K',   val:11,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'가', bg:'#e8eaf0', fg:'#666',    name:'채널 가나',    subs:'367',   val:6,    url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
-    { avatar:'더', bg:'#e8fff0', fg:'#208050', name:'채널 더러',    subs:'43K',   val:4,    url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'하', bg:'#fff0e8', fg:'#e05000', name:'하봄',         subs:'292K',  val:1740, url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'예', bg:'#eae8f0', fg:'#5e3ea0', name:'예고공식',     subs:'10.6K', val:215,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'시', bg:'#f0e8ff', fg:'#7030a0', name:'시네마틱',     subs:'380K',  val:198,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'무', bg:'#e8f0ff', fg:'#3050d0', name:'무비랩',       subs:'450K',  val:187,  url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'하', bg:'#eaf0e8', fg:'#3a7d44', name:'하씨네 CINE',  subs:'210K',  val:24,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'포', bg:'#e8f0f0', fg:'#2a7070', name:'포브스튜디오', subs:'1.4M',  val:21,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'리', bg:'#ffe8e8', fg:'#c03030', name:'리뷰엔진',     subs:'52K',   val:18,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'무', bg:'#f0f0e8', fg:'#806020', name:'무비플렉스',   subs:'87K',   val:11,   url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'N',  bg:'#e8eaf0', fg:'#666',    name:'NOT NORMAL',   subs:'367',   val:6,    url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
+    { avatar:'필', bg:'#e8fff0', fg:'#208050', name:'필름노트',     subs:'43K',   val:4,    url:'https://www.youtube.com/shorts/dQw4w9WgXcQ' },
   ],
   comments: [
     // 긍정·기대 반응 우선, 좋아요 수 내림차순 — TODO: 백엔드 감정 분류 연동 시 대체
-    { text:'이거 무조건 본다 어릴 때 1편 보면서 울었던 기억이 ㅠㅠ',                    channel:'채널 다라',   likes:1284, tag:'기대' },
-    { text:'개봉일 6월 17일 맞죠? 바로 예매했어요 🎬',                                  channel:'채널 사아',   likes:892,  tag:'기대' },
-    { text:'어른이 된 주인공을 보니까 왜 눈물이 나지... 제작진 천재들',                  channel:'채널 자차',   likes:741,  tag:'감동' },
-    { text:'목소리 배우 바뀐 거 알고 있었는데도 예고편 보다 울어버렸다',                 channel:'채널 카타',   likes:634,  tag:'감동' },
-    { text:'1편이 30년 전인데 이제 5편이라니... 인생 애니',                              channel:'채널 아자',   likes:512,  tag:'추억' },
-    { text:'이 영화 꼭 아이 데리고 봐야겠다 나도 울고 아이도 울겠지만',                  channel:'채널 마바',   likes:409,  tag:'기대' },
-    { text:'한물갔다는 소리 들었는데 이거 보고 무조건 부활각',                           channel:'채널 가나',   likes:387,  tag:'기대' },
-    { text:'음악도 좋다... 주제가 또 나오면 나 진짜',                                   channel:'채널 파하',   likes:312,  tag:'음악' },
-    { text:'극장 가서 봐야 하는 영화 오랜만에 나왔다 OTT로 보면 아깝다',                 channel:'채널 거너',   likes:276,  tag:'기대' },
-    { text:'새 목소리도 진짜 잘 어울리더라 처음엔 어색했는데',                          channel:'채널 더러',   likes:198,  tag:'호평' },
-    { text:'또 어른들 울리려고 ㅋㅋㅋ 근데 간다',                                       channel:'채널 다라',   likes:167,  tag:'기대' },
-    { text:'게임 리메이크 이어 영화 A까지 내 추억 공략하는 거냐',                        channel:'채널 자차',   likes:143,  tag:'추억' },
+    { text:'이거 무조건 본다 어릴 때 토이스토리 보면서 울었던 기억이 ㅠㅠ',              channel:'하봄',        likes:1284, tag:'기대' },
+    { text:'개봉일 6월 17일 맞죠? 바로 예매했어요 🎬',                                  channel:'예고공식',    likes:892,  tag:'기대' },
+    { text:'어른이 된 앤디를 보니까 왜 눈물이 나지... 픽사 천재들',                      channel:'무비랩',      likes:741,  tag:'감동' },
+    { text:'우디 목소리 배우 바뀐 거 알고 있었는데도 예고편 보다 울어버렸다',             channel:'시네마틱',    likes:634,  tag:'감동' },
+    { text:'토이스토리 1편이 1995년인데 30년 만에 5편이라니... 인생 애니',               channel:'포브스튜디오', likes:512, tag:'추억' },
+    { text:'이 영화 꼭 아이 데리고 봐야겠다 나도 울고 아이도 울겠지만',                  channel:'하씨네 CINE', likes:409, tag:'기대' },
+    { text:'픽사 망했다는 소리 들었는데 이거 보고 무조건 부활각',                        channel:'NOT NORMAL',  likes:387,  tag:'기대' },
+    { text:'음악도 존재... 랜디 뉴먼이 또 You\'ve Got a Friend 부르면 나 진짜',          channel:'무비플렉스',  likes:312,  tag:'음악' },
+    { text:'극장 가서 봐야 하는 영화 오랜만에 나왔다 OTT로 보면 아깝다',                 channel:'리뷰엔진',    likes:276,  tag:'기대' },
+    { text:'버즈 새 목소리도 진짜 잘 어울리더라 처음엔 어색했는데',                      channel:'필름노트',    likes:198,  tag:'호평' },
+    { text:'픽사 이 자식들 또 어른들 울리려고 ㅋㅋㅋ 근데 간다',                        channel:'하봄',        likes:167,  tag:'기대' },
+    { text:'스타크래프트, 마인크래프트 이어 토이스토리까지 내 추억 공략하는 거냐',        channel:'무비랩',      likes:143,  tag:'추억' },
   ],
 };
 
@@ -1506,8 +1095,8 @@ function downloadSampleFile(kind) {
   ruSaveBlob('리포트_업로드_샘플.xlsx', Xlsx.write([
     // "영상 URL"은 선택 열 — 유튜브 영상 주소를 넣으면 조회수 갱신 때 서버가 YouTube API로 최신 수치를 가져온다
     ['플랫폼', '채널명', '업로드일', '구독자', '영상 제목', '영상 길이', '조회수', '좋아요', '댓글', '영상 URL'],
-    ['유튜브', '채널 차카', '26/05/01', '1.2M', '음원 B M/V 반응', '43초', '2850000', '12500', '390', 'https://www.youtube.com/shorts/영상ID11자리'],
-    ['유튜브', '채널 타파', '26/04/28', '450K', '음원 B 챌린지 따라해봄', '38초', '2000000', '8800', '225', ''],
+    ['유튜브', '핫클립', '26/05/01', '1.2M', 'EPEX - UNIVERSE M/V 반응', '43초', '2850000', '12500', '390', 'https://www.youtube.com/shorts/영상ID11자리'],
+    ['유튜브', '뮤직트렌드', '26/04/28', '450K', 'UNIVERSE 챌린지 따라해봄', '38초', '2000000', '8800', '225', ''],
   ], { numericCols: ['조회수', '좋아요', '댓글'], sheetName: '리포트' }));
 }
 
@@ -2061,7 +1650,7 @@ const processSteps = {
     ]},
     { label: 'BRAND',    brand: true,  title: '리포트 확인',  emoji: '📊', items: [
       /* 항목 1 */ '채널별 상세 데이터',
-      /* 항목 2 */ '종료 후 추가 조회 측정',
+      /* 항목 2 */ '추가 조회 발생',
       /* 항목 3 */ '유지 기간 관리',
     ]},
   ],
@@ -2093,7 +1682,7 @@ const processSteps = {
     ]},
     { label: 'BRAND',    brand: true,  title: '리포트 확인',    emoji: '📊', items: [
       /* 항목 1 */ '채널별 상세 데이터',
-      /* 항목 2 */ '종료 후 추가 조회 측정',
+      /* 항목 2 */ '추가 조회 발생',
       /* 항목 3 */ '유지 기간 관리',
     ]},
   ],
@@ -2263,29 +1852,23 @@ p0ChInit();
 /* 흰 배경 카드와 유색/어두운 배경 카드가 3칸 주기로 고르게 섞이도록 배치
    (흰색: pixar·lotte·mindmark·plusm / 유색: 그 외) — 순서만 바꿔도 배치가 유지되도록
    같은 계열(검정·네이비) 카드는 서로 붙지 않게 나눠 배치했다 */
-/* 2026-11-07: 로고 사용 동의(마케팅 운영안 S15) 전이라 배열을 비우고 섹션을 숨긴다(p0CaseRender).
-   동의가 확정된 브랜드부터 아래 주석의 항목을 배열에 되살리면 섹션이 다시 보인다. img/cases/ 파일은 지우지 않았다.
-   { file: 'img/cases/pixar.jpg',        name: '…' }, // 흰색
-   { file: 'img/cases/golddust.jpg',     name: '…' }, // 검정
-   { file: 'img/cases/jtbc.jpg',         name: '…' }, // 유채색 그라데이션
-   { file: 'img/cases/lotte.jpg',        name: '…' }, // 흰색
-   { file: 'img/cases/munhakdongne.jpg', name: '…' }, // 네이비
-   { file: 'img/cases/naver.jpg',        name: '…' }, // 초록
-   { file: 'img/cases/mindmark.jpg',     name: '…' }, // 흰색
-   { file: 'img/cases/wb.jpg',           name: '…' }, // 네이비
-   { file: 'img/cases/nexon.jpg',        name: '…' }, // 검정
-   { file: 'img/cases/plusm.jpg',        name: '…' }, // 흰색
-   { file: 'img/cases/disneyplus.jpg',   name: '…' }, // 짙은 틸
-   (name 은 alt 텍스트 — 파일명으로 브랜드를 알 수 있으니 동의 뒤 원래 표기로 채운다) */
-const p0CaseLogos = [];
+const p0CaseLogos = [
+  { file: 'img/cases/pixar.jpg',        name: 'Pixar Animation Studios' }, // 흰색
+  { file: 'img/cases/golddust.jpg',     name: 'Gold Dust Entertainment' }, // 검정
+  { file: 'img/cases/jtbc.jpg',         name: 'JTBC' },                    // 유채색 그라데이션
+  { file: 'img/cases/lotte.jpg',        name: 'Lotte Entertainment' },     // 흰색
+  { file: 'img/cases/munhakdongne.jpg', name: '문학동네' },                 // 네이비
+  { file: 'img/cases/naver.jpg',        name: 'Naver' },                   // 초록
+  { file: 'img/cases/mindmark.jpg',     name: 'Mindmark' },                // 흰색
+  { file: 'img/cases/wb.jpg',           name: 'Warner Bros.' },            // 네이비
+  { file: 'img/cases/nexon.jpg',        name: 'Nexon' },                   // 검정
+  { file: 'img/cases/plusm.jpg',        name: 'Plus M' },                  // 흰색
+  { file: 'img/cases/disneyplus.jpg',   name: 'Disney+' },                 // 짙은 틸
+];
 
 function p0CaseRender() {
   const track = document.querySelector('.p0-gallery-section .p0-marquee-track');
   if (!track) return;
-  // 보여 줄 로고가 없으면 섹션 전체를 숨긴다(소개서 요청 CTA 는 역할 섹션 .p0-btn-case 에도 있음)
-  const section = document.getElementById('sec-cases');
-  if (section) section.style.display = p0CaseLogos.length ? '' : 'none';
-  if (!p0CaseLogos.length) { track.innerHTML = ''; return; }
   const card = (logo, hidden) =>
     `<div class="p0-s3-card"><img class="p0-s3-media" src="${logo.file}" alt="${logo.name}" loading="lazy"${hidden ? ' aria-hidden="true"' : ''}></div>`;
   // 무한 루프를 위해 원본 세트 뒤에 동일한 세트를 한 번 더 복제
@@ -2893,8 +2476,7 @@ function toggleCregPremium() {
 
 // 광고주(에이전시) 계정 — 등록 모달과 수정 사이드패널이 같은 목록을 쓴다.
 // TODO: 계정 관리 탭/서버에서 받아오도록 교체
-// 샘플 화면은 가상 이름만 쓴다(S20). 실제 계정 목록은 서버(.env ADVERTISERS)에서 받아오도록 교체할 자리
-const AGENCY_ACCOUNTS = ['브랜드 A', '브랜드 B', '브랜드 C', '브랜드 D', '브랜드 E'];
+const AGENCY_ACCOUNTS = ['투래빗', '프리엠컴퍼니', '월트디즈니 코리아', '카카오엔터테인먼트', 'SM엔터테인먼트'];
 
 // 목록을 select 에 채우고 현재 값을 선택한다. 목록에 없는 값이면 그 값도 옵션으로 남겨
 // 기존 카드 데이터가 사라지지 않게 한다.
@@ -3044,11 +2626,9 @@ async function submitCampaignReg() {
 (function() {
   const fnMap = {
     goTo, goToAuth, goBackToList, doLogin, doLogout,
-    submitInquiry, submitBrochure, _formReset, setCardSlide,
-    quoteSetProduct, quoteInquire,
+    submitInquiry, submitBrochure, setCardSlide,
     openNewCampaignModal, closeNewCampaignModal,
     selectCampaignProduct, toggleCampaignPlatform, submitNewCampaign,
-    ncrSwitchTab, submitAdvInquiry,
     toggleVidList, goMyPage, fetchBestComments,
     openTaxModal, closeTaxModal, submitTaxRequest,
     openStatModal, closeStatModal,
@@ -3452,11 +3032,7 @@ document.addEventListener('click', function(e) {
 // ════════════════════════════════════════════
 (function () {
   var STORE_KEY = 'cs_sales_cal_v1';
-  var STATUSES = ['미접촉', '접촉중', '접촉완료', '진행', '무산'];
-  var LEGACY_STATUS = { '접이중': '접촉중' };   // 옛 오탈자 → 통일값(저장 데이터·HTML 옵션 모두 바꿔 읽는다)
-  var CHANNELS = ['', '메일', '전화', '소개', '기타'];   // 접촉 경로
-  // 갱신(병합) 때 기존 항목에서 지켜야 하는 '영업 기록' 필드. 작품 정보(날짜·장르·배급사 등)는 소스 값으로 새로 쓴다
-  var SALES_FIELDS = ['status', 'priority', 'owner', 'lastContact', 'nextAction', 'nextActionDate', 'channel', 'leadCompany', 'cancelReason', 'memo', 'contact', 'statusChangedAt'];
+  var STATUSES = ['미접촉', '접이중', '접촉완료', '진행', '무산'];
   var CLOSED = ['진행', '무산'];
   var scView = 'month';   // 달력이 기본 (영업 목록은 보조 뷰)
   var scMonth = startOfMonth(new Date());
@@ -3464,10 +3040,6 @@ document.addEventListener('click', function(e) {
   var scItems = scLoad();
   var scSortKey = 'date';
   var scSortDir = 1; // 1 = 오름차순, -1 = 내림차순
-  // 서버 저장: 관리자로 로그인돼 있으면 서버(data/sales-calendar.json)가 정본이고 localStorage 는 복사본·오프라인용
-  var scServerState = 'idle';   // idle | pulling | ok | off
-  var scPushTimer = null;
-  var scServerNoticeShown = false;
 
   function uid() { return Math.random().toString(36).slice(2, 10); }
   function startOfMonth(d) { return new Date(d.getFullYear(), d.getMonth(), 1); }
@@ -3486,135 +3058,16 @@ document.addEventListener('click', function(e) {
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
-  // 옛 저장값 정리: 상태 오탈자 통일, 빠진 필드 기본값. 바뀐 게 있으면 true
-  function scMigrate(list) {
-    var changed = false;
-    (list || []).forEach(function (it) {
-      if (LEGACY_STATUS[it.status]) { it.status = LEGACY_STATUS[it.status]; changed = true; }
-      if (STATUSES.indexOf(it.status) === -1) { it.status = '미접촉'; changed = true; }
-      if (!it.id) { it.id = uid(); changed = true; }
-      ['channel', 'leadCompany', 'nextActionDate', 'statusChangedAt'].forEach(function (k) { if (it[k] === undefined) { it[k] = ''; changed = true; } });
-    });
-    return changed;
-  }
   function scLoad() {
-    var list = [];
-    try { var r = localStorage.getItem(STORE_KEY); if (r) list = JSON.parse(r) || []; } catch (e) {}
-    if (!Array.isArray(list)) list = [];
-    if (scMigrate(list)) { try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch (e) {} }
-    return list;
+    try { var r = localStorage.getItem(STORE_KEY); if (r) return JSON.parse(r); } catch (e) {}
+    return [];
   }
-  function scSaveLocal() { try { localStorage.setItem(STORE_KEY, JSON.stringify(scItems)); } catch (e) {} }
-  // 저장 = 브라우저에 바로 + 서버에 잠시 뒤(연속 편집을 한 번에). 서버가 없으면 브라우저 저장만
-  function scSave() { scSaveLocal(); scPushServer(); }
-
-  // 항목 키 = 제목 + 플랫폼 + 공개일(날짜 미정은 제목 + 플랫폼). 서버와 같은 규칙
-  function scKey(it) { return [it.title, scPlat(it), it.date].map(function (s) { return String(s || '').trim(); }).join('|'); }
-
-  // ── 서버 동기화 ──
-  function scServerReady() { return !!(Api.enabled && Api.isLoggedIn() && Api.isAdmin()); }
-  // 서버 목록을 받아 정본으로 삼는다. 서버가 비어 있고 브라우저에만 데이터가 있으면 반대로 올린다(첫 연결 시 유실 방지)
-  async function scPullServer() {
-    if (!scServerReady() || scServerState === 'pulling' || scServerState === 'ok') return;
-    scServerState = 'pulling';
-    var r = await Api.req('/api/sales-calendar');
-    if (!r.ok) {
-      scServerState = 'off';
-      if (!scServerNoticeShown) { scServerNoticeShown = true; scToast(r.down ? '서버에 연결되지 않아 이 브라우저에만 저장됩니다' : '캘린더 서버 저장 실패(' + (r.error || r.status) + ') — 이 브라우저에만 저장됩니다'); }
-      return;
-    }
-    scServerState = 'ok';
-    var serverItems = (r.data && r.data.items) || [];
-    if (!serverItems.length && scItems.length) { scPushServer(true); scToast('브라우저에 있던 ' + scItems.length + '건을 서버에 올렸습니다'); return; }
-    // 서버 우선. 다만 담당자 연락처(contact)는 서버에 저장하지 않으므로 브라우저 값을 키로 맞춰 붙인다
-    var localByKey = {};
-    scItems.forEach(function (it) { localByKey[scKey(it)] = it; });
-    scItems = serverItems.map(function (s) {
-      var l = localByKey[s.key || scKey(s)];
-      if (l && l.contact && !s.contact) s.contact = l.contact;
-      return s;
-    });
-    scMigrate(scItems);
-    scSaveLocal(); scRender();
-  }
-  function scPushServer(now) {
-    if (!scServerReady()) return;
-    clearTimeout(scPushTimer);
-    var run = async function () {
-      var items = scItems.map(function (it) { var c = Object.assign({}, it); delete c.contact; return c; });   // 개인정보 최소화: 연락처는 서버에 안 보냄
-      var r = await Api.req('/api/sales-calendar', { method: 'PUT', body: { items: items } });
-      if (r.ok) { scServerState = 'ok'; }
-      else { scServerState = 'off'; scToast(r.down ? '서버에 연결되지 않아 이 브라우저에만 저장됐습니다' : '서버 저장 실패: ' + (r.error || r.status)); }
-    };
-    if (now) return run();
-    scPushTimer = setTimeout(run, 600);
-  }
-
-  // JSON 백업 내려받기(갱신 전 자동 + 버튼). 파일명: 영업캘린더_백업_YYYY-MM-DD_HHMM.json
-  function scBackup(reason) {
-    if (!scItems.length) return false;
-    try {
-      var t = new Date();
-      var name = '영업캘린더_백업_' + scIso(t) + '_' + pad(t.getHours()) + pad(t.getMinutes()) + '.json';
-      var blob = new Blob([JSON.stringify({ exportedAt: t.toISOString(), reason: reason || 'manual', items: scItems }, null, 2)], { type: 'application/json' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = name;
-      document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-      return true;
-    } catch (e) { return false; }
-  }
-
-  // ── 화면 요소 점검. 접촉 경로(#sc-iChannel)·리드 회사명(#sc-iLeadCompany)·[JSON 백업](#sc-btn-backup)·주간 집계(#sc-week-stats)·
-  //    상태 필터 'overdue' 옵션은 2026-11-07 2차부터 site.html 고정 마크업이다. 여기서는 옛 상태 글자(접이중)만 안전하게 바꾼다 ──
-  function scEnsureUi() {
-    ['sc-iStatus', 'sc-fStatus'].forEach(function (id) {
-      var sel = g(id); if (!sel) return;
-      Array.prototype.forEach.call(sel.options, function (o) {
-        var legacy = LEGACY_STATUS[o.value] || LEGACY_STATUS[o.textContent.trim()];
-        if (legacy) { o.textContent = legacy; if (o.hasAttribute('value')) o.value = legacy; }
-      });
-    });
-    var ch = g('sc-iChannel');
-    if (ch && ch.options.length !== CHANNELS.length) {   // 마크업 옵션과 코드 목록이 어긋나면 코드 목록으로 맞춘다
-      ch.innerHTML = CHANNELS.map(function (c) { return '<option value="' + c + '">' + (c || '—') + '</option>'; }).join('');
-    }
-  }
-
-  // 이번 주(월~일) 집계: 상태별 현재 건수 + 이번 주에 그 상태로 바뀐 건수 + 다음 조치일 지난 건수
-  function scWeekRange() {
-    var t = today0(); var dow = (t.getDay() + 6) % 7;   // 월=0
-    var start = new Date(t); start.setDate(t.getDate() - dow);
-    var end = new Date(start); end.setDate(start.getDate() + 7);
-    return { start: start, end: end };
-  }
-  function scOverdue(it) { return !!it.nextActionDate && CLOSED.indexOf(it.status) === -1 && dday(it.nextActionDate) < 0; }
-  function scRenderWeekStats() {
-    var el = g('sc-week-stats'); if (!el) return;
-    var w = scWeekRange();
-    var cur = {}, moved = {};
-    STATUSES.forEach(function (s) { cur[s] = 0; moved[s] = 0; });
-    var overdue = 0, missing = 0;
-    scItems.forEach(function (it) {
-      cur[it.status] = (cur[it.status] || 0) + 1;
-      if (it.statusChangedAt) { var d = new Date(it.statusChangedAt); if (d >= w.start && d < w.end) moved[it.status]++; }
-      if (scOverdue(it)) overdue++;
-      if (it.missing) missing++;
-    });
-    var chip = function (label, n, extra, alert) {
-      return '<span class="sc-ws-chip' + (alert ? ' is-alert' : '') + '">' + esc(label) + ' <b>' + n + '</b>' + (extra ? '<small> (이번 주 +' + extra + ')</small>' : '') + '</span>';
-    };
-    el.innerHTML = '<span class="sc-ws-chip"><b>주간 집계 ' + fmtDate(scIso(w.start)) + '~' + fmtDate(scIso(new Date(w.end - 86400000))) + '</b></span>' +
-      STATUSES.map(function (s) { return chip(s, cur[s], moved[s]); }).join('') +
-      chip('다음 조치일 지남', overdue, 0, overdue > 0) +
-      (missing ? chip('목록에서 빠짐', missing) : '') +
-      (scServerState === 'ok' ? '<span class="sc-ws-state is-ok">서버 저장 중</span>' : scServerState === 'off' ? '<span class="sc-ws-state is-off">이 브라우저에만 저장</span>' : (Api.enabled ? '' : '<span class="sc-ws-state">데모(브라우저 저장)</span>'));
-  }
+  function scSave() { try { localStorage.setItem(STORE_KEY, JSON.stringify(scItems)); } catch (e) {} }
 
   // 플랫폼 = 어디서 공개되는 작품인지(영화/넷플릭스/디즈니). 예전에 저장된 항목은 값이 없으므로 영화로 본다
   function scPlat(it) { return it.platform || '영화'; }
 
-  function scPlatCls(it) { return { '영화': 'film', '넷플릭스': 'netflix', '디즈니': 'disney', '음원': 'music', '기타OTT': 'ott' }[scPlat(it)] || 'film'; }
+  function scPlatCls(it) { return { '영화': 'film', '넷플릭스': 'netflix', '디즈니': 'disney' }[scPlat(it)] || 'film'; }
 
   function scSortVal(it, key) {
     if (key === 'date') return it.date || 'zzzzz';
@@ -3666,7 +3119,6 @@ document.addEventListener('click', function(e) {
       if (filmCat && it.filmCat !== filmCat) return false;
       if (country && (it.country || '') !== country) return false;
       if (status === 'open') { if (CLOSED.indexOf(it.status) !== -1) return false; }
-      else if (status === 'overdue') { if (!scOverdue(it)) return false; }
       else if (status && it.status !== status) return false;
       if (q && (it.title + ' ' + (it.company || '')).toLowerCase().indexOf(q) === -1) return false;
       return true;
@@ -3725,14 +3177,14 @@ document.addEventListener('click', function(e) {
   }
 
   function naverSearch(title, type) {
-    var kw = type === '드라마' ? '드라마' : type === '음원' ? '신곡 발매' : '영화';
+    var kw = type === '드라마' ? '드라마' : '영화';
     return 'https://search.naver.com/search.naver?where=nexearch&query=' + encodeURIComponent(title + ' ' + kw);
   }
 
   var KOBIS_POPUP_BASE = 'https://www.kobis.or.kr/kobis/business/mast/mvie/searchMovieList.do?dtTp=movie&dtCd=';
 
   // 우선순위 = 상태값 + 마감 임박도(D-day) 반영.
-  // 무산=제외, 진행=진행중, 나머지(미접촉·접촉중·접촉완료)는 개봉일까지 남은 일수로.
+  // 무산=제외, 진행=진행중, 나머지(미접촉·접이중·접촉완료)는 개봉일까지 남은 일수로.
   function scPriority(it) {
     if (it.status === '무산') return { label: '제외', cls: 'none' };
     if (it.status === '진행') return { label: '진행', cls: 'inprog' };
@@ -3759,23 +3211,18 @@ document.addEventListener('click', function(e) {
         : it.source === 'Disney' && /^https:\/\/www\.disneyplus\.com\//.test(it.url || '')
         ? '<a class="sc-link-kobis sc-link-disney" href="' + esc(it.url) + '" target="_blank" rel="noopener">Disney+</a>'
         : it.source ? '<span class="sc-source-tag">' + esc(it.source) + '</span>' : '<span style="color:var(--gray-light)">—</span>');
-    var overdue = scOverdue(it);
-    var stCls = 'sc-st-' + it.status;   // style.css 의 .sc-st-접촉중 등(2차에서 옛 이름 접이중 제거)
-    return '<tr class="sc-tr' + (urgent ? ' is-urgent' : '') + (CLOSED.indexOf(it.status) !== -1 ? ' is-closed' : '') + (it.missing ? ' is-missing' : '') + '" data-sc-id="' + it.id + '">' +
+    return '<tr class="sc-tr' + (urgent ? ' is-urgent' : '') + (CLOSED.indexOf(it.status) !== -1 ? ' is-closed' : '') + '" data-sc-id="' + it.id + '">' +
       '<td class="sc-dday-col">' + ddayStr + '<span class="sc-date">' + fmtDate(it.date) + '</span></td>' +
       '<td style="text-align:center"><span class="sc-pri sc-pri--' + pri.cls + '">' + pri.label + '</span></td>' +
       '<td class="sc-title">' + esc(it.title) +
-        (it.filmCat ? '<span class="sc-filmcat">' + esc(it.filmCat) + '</span>' : '') +
-        (it.missing ? '<span class="sc-source-tag sc-missing-tag" title="마지막 갱신 때 출처 목록에 없던 작품입니다(기록은 남겨 둠)">목록에서 빠짐</span>' : '') +
-        (overdue ? '<span class="sc-source-tag sc-overdue-tag" title="다음 조치 예정일이 지났습니다">조치일 지남 ' + esc(fmtDate(it.nextActionDate)) + '</span>' : '') +
-        (it.leadCompany ? '<span class="sc-lead-tag">리드: ' + esc(it.leadCompany) + (it.channel ? ' · ' + esc(it.channel) : '') + '</span>' : '') + '</td>' +
+        (it.filmCat ? '<span class="sc-filmcat">' + esc(it.filmCat) + '</span>' : '') + '</td>' +
       '<td><span class="sc-plat sc-plat--' + scPlatCls(it) + '">' + esc(scPlat(it)) + '</span></td>' +
       '<td><span class="sc-type-badge">' + esc(it.type || '—') + '</span></td>' +
       '<td class="sc-genre">' + esc(it.genre || '—') + '</td>' +
       '<td class="sc-country">' + esc(it.country || '—') + '</td>' +
       '<td class="sc-company">' + esc(it.company || '—') + '</td>' +
       '<td>' + sourceCell + '</td>' +
-      '<td><button class="sc-status ' + stCls + '" data-sc-cycle="' + it.id + '">' +
+      '<td><button class="sc-status sc-st-' + it.status + '" data-sc-cycle="' + it.id + '">' +
         '<i class="sc-dot"></i>' + it.status +
       '</button></td>' +
       '<td class="sc-owner">' + esc(it.owner || '—') + '</td>' +
@@ -3880,7 +3327,7 @@ document.addEventListener('click', function(e) {
     if (grid) grid.innerHTML = html;
   }
 
-  function scRender() { scSyncCountryOptions(); scRenderTop(); scRenderWeekStats(); if (scView === 'list') scRenderList(); else scRenderMonth(); }
+  function scRender() { scSyncCountryOptions(); scRenderTop(); if (scView === 'list') scRenderList(); else scRenderMonth(); }
 
   // 시트 열기/닫기
   function scToggleCancelReason(status) {
@@ -3904,8 +3351,6 @@ document.addEventListener('click', function(e) {
     g('sc-iLastContact').value = it ? (it.lastContact || '') : '';
     g('sc-iNextAction').value = it ? (it.nextAction || '') : '';
     g('sc-iNextActionDate').value = it ? (it.nextActionDate || '') : '';
-    if (g('sc-iChannel')) g('sc-iChannel').value = it ? (it.channel || '') : '';
-    if (g('sc-iLeadCompany')) g('sc-iLeadCompany').value = it ? (it.leadCompany || '') : '';
     g('sc-iCancelReason').value = it ? (it.cancelReason || '') : '';
     g('sc-iUrl').value = it ? (it.url || '') : '';
     g('sc-iMemo').value = it ? (it.memo || '') : '';
@@ -3933,21 +3378,18 @@ document.addEventListener('click', function(e) {
       lastContact: g('sc-iLastContact').value,
       nextAction: g('sc-iNextAction').value.trim(),
       nextActionDate: g('sc-iNextActionDate').value,
-      channel: g('sc-iChannel') ? g('sc-iChannel').value : '',
-      leadCompany: g('sc-iLeadCompany') ? g('sc-iLeadCompany').value.trim() : '',
       cancelReason: g('sc-iCancelReason').value.trim(),
       url: g('sc-iUrl').value.trim(),
       memo: g('sc-iMemo').value.trim()
     };
     if (scEditId) {
       var it = scItems.find(function (x) { return x.id === scEditId; });
-      if (it.status !== data.status) data.statusChangedAt = new Date().toISOString();   // 주간 집계(상태 전환 수)의 근거
       Object.assign(it, data);
       // movieCd·source는 편집 시 보존 (덮어쓰지 않음)
     } else {
       var mcInput = g('sc-iMovieCd');
       var movieCd = mcInput ? mcInput.value.trim() : '';
-      scItems.push(Object.assign({ id: uid(), source: movieCd ? 'KOBIS' : 'manual', movieCd: movieCd, missing: false, statusChangedAt: data.status !== '미접촉' ? new Date().toISOString() : '' }, data));
+      scItems.push(Object.assign({ id: uid(), source: movieCd ? 'KOBIS' : 'manual', movieCd: movieCd }, data));
     }
     scSave(); scCloseSheet(); scRender();
     scToast(scEditId ? '저장했습니다' : '추가했습니다');
@@ -3976,7 +3418,6 @@ document.addEventListener('click', function(e) {
       return;
     }
     if (e.target.id === 'sc-btn-sync') { scSync(); return; }
-    if (e.target.id === 'sc-btn-backup') { scToast(scBackup('manual') ? 'JSON 백업 파일을 내려받습니다' : '백업할 항목이 없습니다'); return; }
     if (e.target.id === 'sc-btn-add') { scOpenSheet(null); return; }
     if (e.target.id === 'sc-btn-save') { scSaveSheet(); return; }
     if (e.target.id === 'sc-btn-cancel' || e.target.id === 'sc-sheet-close') { scCloseSheet(); return; }
@@ -4010,7 +3451,6 @@ document.addEventListener('click', function(e) {
       var itC = scItems.find(function (x) { return x.id === cycleBtn.dataset.scCycle; });
       if (itC) {
         itC.status = STATUSES[(STATUSES.indexOf(itC.status) + 1) % STATUSES.length];
-        itC.statusChangedAt = new Date().toISOString();
         scSave(); scRender();
         var row = document.querySelector('tr[data-sc-id="' + itC.id + '"]');
         if (row) { row.classList.add('is-flash'); setTimeout(function () { row.classList.remove('is-flash'); }, 900); }
@@ -4226,65 +3666,23 @@ document.addEventListener('click', function(e) {
     btn.disabled = true;
     var orig = btn.innerHTML;
     btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="animation:spin .6s linear infinite"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>갱신 중…';
-    // 갱신 전 자동 백업(JSON 내려받기) — 병합이 잘못돼도 되돌릴 수 있게
-    var backedUp = scBackup('before-sync');
-    // 소스들은 scItems 에 push 하므로, 빈 배열로 바꿔 '새 목록'을 받은 뒤 기존 목록과 병합한다(비우고 덮어쓰지 않는다)
-    var prev = scItems;
+    // 기존 리스트 전체 초기화 후 KOBIS 재수신
     scItems = [];
-    var report = [], failed = [];
+    var report = [];
     for (var i = 0; i < _syncSources.length; i++) {
       try { report.push(_syncSources[i].name + ' ' + await _syncSources[i].fn() + '건'); }
-      catch(e) { failed.push(_syncSources[i].name); report.push(_syncSources[i].name + ' 실패(' + (e && e.message || '오류') + ')'); }
+      catch(e) { report.push(_syncSources[i].name + ' 실패(' + (e && e.message || '오류') + ')'); }
     }
-    var fresh = scItems;
-    var m = scMerge(prev, fresh, failed);
-    scItems = m.items;
     scSave(); scRender();
-    scToast('불러왔습니다 — ' + report.join(' · ') + ' · 기록 유지 ' + m.kept + '건' + (m.added ? ' · 새 작품 ' + m.added + '건' : '') + (m.missing ? ' · 목록에서 빠짐 ' + m.missing + '건' : '') + (backedUp ? ' · 백업 파일 저장' : ''));
+    scToast('불러왔습니다 — ' + report.join(' · '));
     btn.disabled = false;
     btn.innerHTML = orig;
   }
 
-  // 기존 목록(prev)과 새로 받은 목록(fresh)을 맞춘다.
-  //  · 같은 작품(movieCd → 키(제목+플랫폼+공개일) → 제목+플랫폼(날짜가 바뀌었거나 미정) 순으로 찾음)은
-  //    id 와 영업 기록(SALES_FIELDS)을 유지하고 작품 정보만 새 값으로 바꾼다.
-  //  · 새 목록에 없는 기존 항목은 지우지 않고 missing(목록에서 빠짐)으로 표시한다. 수동 추가 항목과
-  //    이번에 실패한 소스의 항목은 missing 으로 바꾸지 않는다(못 받은 것이지 사라진 게 아니므로).
-  function scMerge(prev, fresh, failedSources) {
-    var SRC_NAME = { KOBIS: 'KOBIS', Netflix: '넷플릭스', Disney: '디즈니+' };
-    var byCd = {}, byKey = {}, byTitle = {};
-    prev.forEach(function (it) {
-      if (it.movieCd) byCd[it.movieCd] = it;
-      byKey[scKey(it)] = it;
-      byTitle[(it.title || '').trim() + '|' + scPlat(it)] = it;
-    });
-    var matched = {}, out = [], kept = 0, added = 0, missing = 0;
-    fresh.forEach(function (f) {
-      var p = (f.movieCd && byCd[f.movieCd]) || byKey[scKey(f)] || byTitle[(f.title || '').trim() + '|' + scPlat(f)];
-      if (p && !matched[p.id]) {
-        matched[p.id] = 1;
-        var merged = Object.assign({}, f, { id: p.id, missing: false });
-        SALES_FIELDS.forEach(function (k) { if (p[k] !== undefined && p[k] !== '') merged[k] = p[k]; });
-        if (!merged.memo && p.memo) merged.memo = p.memo;
-        out.push(merged); kept++;
-      } else { out.push(f); added++; }
-    });
-    prev.forEach(function (p) {
-      if (matched[p.id]) return;
-      var srcFailed = failedSources.indexOf(SRC_NAME[p.source] || p.source) !== -1;
-      var keep = Object.assign({}, p);
-      if (p.source && p.source !== 'manual' && !srcFailed && !p.missing) { keep.missing = true; missing++; }
-      else if (p.missing) missing++;
-      out.push(keep); kept++;
-    });
-    return { items: out, kept: kept, added: added, missing: missing };
-  }
-
-  // 전역 노출 (탭 전환 시 호출용). 탭을 열 때 서버 목록을 한 번 받아 온다(관리자 로그인 상태일 때만)
-  window.scRender = function () { scRender(); scPullServer(); };
+  // 전역 노출 (탭 전환 시 호출용)
+  window.scRender = scRender;
 
   // 초기 렌더
-  scEnsureUi();
   scRender();
 })();
 
